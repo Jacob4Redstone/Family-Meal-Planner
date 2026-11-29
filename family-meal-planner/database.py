@@ -16,11 +16,36 @@ SCHEMA = (
     CREATE TABLE IF NOT EXISTS users (
         id BIGSERIAL PRIMARY KEY,
         email TEXT NOT NULL UNIQUE,
-        password_hash TEXT NOT NULL,
+        password_hash TEXT,
         email_verified BOOLEAN NOT NULL DEFAULT FALSE,
         is_admin BOOLEAN NOT NULL DEFAULT FALSE,
         auth_version INTEGER NOT NULL DEFAULT 0,
         personal_workspace_id BIGINT REFERENCES workspaces(id),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+    """,
+    "ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL",
+    """
+    CREATE TABLE IF NOT EXISTS provider_identities (
+        provider TEXT NOT NULL CHECK (provider IN ('google', 'apple', 'facebook')),
+        subject TEXT NOT NULL,
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (provider, subject)
+    )
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS provider_identities_by_user
+    ON provider_identities (user_id)
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS pending_provider_logins (
+        token_hash TEXT PRIMARY KEY,
+        provider TEXT NOT NULL CHECK (provider IN ('google', 'apple', 'facebook')),
+        subject TEXT NOT NULL,
+        email TEXT,
+        email_token_hash TEXT UNIQUE,
+        expires_at TIMESTAMPTZ NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
     """,
@@ -165,6 +190,9 @@ def initialize():
             db.execute(statement)
         db.execute(
             "DELETE FROM auth_tokens WHERE expires_at < NOW() - INTERVAL '1 day'"
+        )
+        db.execute(
+            "DELETE FROM pending_provider_logins WHERE expires_at < NOW() - INTERVAL '1 day'"
         )
         db.execute(
             "DELETE FROM rate_limits WHERE window_started < NOW() - INTERVAL '1 day'"

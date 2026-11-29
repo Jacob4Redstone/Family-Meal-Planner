@@ -14,6 +14,9 @@
     input,select,button{width:100%;min-height:44px;padding:.65rem .75rem;border:1px solid #bdcec6;border-radius:8px;font:inherit}
     button{margin-top:1rem;border:0;background:#13745c;color:#fff;font-weight:650;cursor:pointer}
     button.secondary{background:#e8f1ed;color:#193533}
+    .provider-buttons{display:grid;gap:.65rem;margin:1rem 0}
+    .provider-buttons a{display:block;margin:0;padding:.65rem .75rem;border:1px solid #bdcec6;border-radius:8px;color:#193533;text-align:center;text-decoration:none;font-weight:600}
+    .provider-buttons a:hover{background:#e8f1ed}
     button:disabled{opacity:.55;cursor:not-allowed}
     .row{display:flex;align-items:center;justify-content:space-between;gap:1rem}
     .row select{width:auto}
@@ -42,6 +45,11 @@
     <button class="secondary" id="loginMode" type="button" aria-pressed="true" data-i18n="login">Sign in</button>
     <button class="secondary" id="registerMode" type="button" aria-pressed="false" data-i18n="register">Create account</button>
   </div>
+  <div id="providerButtons" class="provider-buttons" hidden>
+    <a id="googleSignIn" href="/api/auth/google/start" data-i18n="googleSignIn" hidden>Continue with Google</a>
+    <a id="appleSignIn" href="/api/auth/apple/start" data-i18n="appleSignIn" hidden>Continue with Apple</a>
+    <a id="facebookSignIn" href="/api/auth/facebook/start" data-i18n="facebookSignIn" hidden>Continue with Facebook</a>
+  </div>
   <form id="loginForm">
     <label for="loginEmail" data-i18n="email">Email</label>
     <input id="loginEmail" type="email" autocomplete="username" maxlength="254" required>
@@ -61,6 +69,7 @@
     <button id="registerSubmit" type="submit" data-i18n="create">Create account</button>
   </form>
   <form id="emailForm" hidden>
+    <p id="providerEmailPrompt" class="hint" data-i18n="providerEmailPrompt" hidden></p>
     <label for="emailAddress" data-i18n="email">Email</label>
     <input id="emailAddress" type="email" autocomplete="email" maxlength="254" required>
     <button id="emailSubmit" type="submit"></button>
@@ -68,6 +77,10 @@
   </form>
   <form id="verifyForm" hidden>
     <p class="hint" data-i18n="verifyPrompt">Confirm your email address to activate the account.</p>
+    <button type="submit" data-i18n="verify">Verify email</button>
+  </form>
+  <form id="providerVerifyForm" hidden>
+    <p class="hint" data-i18n="providerVerifyPrompt">Verify your email address to finish signing in.</p>
     <button type="submit" data-i18n="verify">Verify email</button>
   </form>
   <form id="resetForm" hidden>
@@ -82,8 +95,8 @@ const $=s=>document.querySelector(s),params=new URLSearchParams(location.hash.sl
 let saved='da';try{saved=localStorage.getItem('mealplanner-language')||'da'}catch{}
 $('#language').value=saved==='da'?'da':'en';
 const words={
-  en:{title:'Family Meal Planner',login:'Sign in',register:'Create account',email:'Email',password:'Password',signIn:'Sign in',forgot:'Forgot password?',resend:'Resend verification email',create:'Create account',passwordHint:'Use at least 12 characters. Verify your email before signing in.',back:'Back to sign in',verifyPrompt:'Confirm your email address to activate the account.',verify:'Verify email',newPassword:'New password',reset:'Reset password',emailReset:'Send password reset link',emailResend:'Send verification email',generic:'If the account can receive this email, instructions have been sent.',registered:'Check your email for a verification link before signing in.',verified:'Email verified. You can now sign in.',resetDone:'Password changed. Please sign in again.',signupOff:'Registration is not configured yet. Ask the administrator.',captcha:'Complete the CAPTCHA first.',familyJoined:'Family invitation accepted.'},
-  da:{title:'Familiens madplan',login:'Log ind',register:'Opret konto',email:'E-mail',password:'Adgangskode',signIn:'Log ind',forgot:'Glemt adgangskode?',resend:'Send bekræftelsesmail igen',create:'Opret konto',passwordHint:'Brug mindst 12 tegn. Bekræft din e-mail før login.',back:'Tilbage til login',verifyPrompt:'Bekræft din e-mailadresse for at aktivere kontoen.',verify:'Bekræft e-mail',newPassword:'Ny adgangskode',reset:'Nulstil adgangskode',emailReset:'Send link til nulstilling',emailResend:'Send bekræftelsesmail',generic:'Hvis kontoen kan modtage e-mail, er instruktionerne sendt.',registered:'Tjek din e-mail for et bekræftelseslink før login.',verified:'E-mail bekræftet. Du kan nu logge ind.',resetDone:'Adgangskoden er ændret. Log ind igen.',signupOff:'Registrering er ikke konfigureret endnu. Kontakt administratoren.',captcha:'Gennemfør CAPTCHA først.',familyJoined:'Familieinvitation accepteret.'}
+  en:{title:'Family Meal Planner',login:'Sign in',register:'Create account',email:'Email',password:'Password',signIn:'Sign in',forgot:'Forgot password?',resend:'Resend verification email',create:'Create account',passwordHint:'Use at least 12 characters. Verify your email before signing in.',back:'Back to sign in',verifyPrompt:'Confirm your email address to activate the account.',verify:'Verify email',newPassword:'New password',reset:'Reset password',emailReset:'Send password reset link',emailResend:'Send verification email',generic:'If the account can receive this email, instructions have been sent.',registered:'Check your email for a verification link before signing in.',verified:'Email verified. You can now sign in.',resetDone:'Password changed. Please sign in again.',signupOff:'Registration is not configured yet. Ask the administrator.',captcha:'Complete the CAPTCHA first.',familyJoined:'Family invitation accepted.',googleSignIn:'Continue with Google',appleSignIn:'Continue with Apple',facebookSignIn:'Continue with Facebook',providerEmailPrompt:'Enter an email address so we can verify it and finish signing in.',providerVerifyPrompt:'Verify your email address to finish signing in.',providerEmailSubmit:'Send verification email',providerEmailSent:'Check your email for a verification link to finish signing in.',providerPending:'Check your email for a verification link to finish signing in.',providerUnavailable:'This sign-in option is not configured yet.',providerSigninError:'Sign-in could not be verified. Please try again.',providerVerifyError:'Verify your email address before continuing.'},
+  da:{title:'Familiens madplan',login:'Log ind',register:'Opret konto',email:'E-mail',password:'Adgangskode',signIn:'Log ind',forgot:'Glemt adgangskode?',resend:'Send bekræftelsesmail igen',create:'Opret konto',passwordHint:'Brug mindst 12 tegn. Bekræft din e-mail før login.',back:'Tilbage til login',verifyPrompt:'Bekræft din e-mailadresse for at aktivere kontoen.',verify:'Bekræft e-mail',newPassword:'Ny adgangskode',reset:'Nulstil adgangskode',emailReset:'Send link til nulstilling',emailResend:'Send bekræftelsesmail',generic:'Hvis kontoen kan modtage e-mail, er instruktionerne sendt.',registered:'Tjek din e-mail for et bekræftelseslink før login.',verified:'E-mail bekræftet. Du kan nu logge ind.',resetDone:'Adgangskoden er ændret. Log ind igen.',signupOff:'Registrering er ikke konfigureret endnu. Kontakt administratoren.',captcha:'Gennemfør CAPTCHA først.',familyJoined:'Familieinvitation accepteret.',googleSignIn:'Fortsæt med Google',appleSignIn:'Fortsæt med Apple',facebookSignIn:'Fortsæt med Facebook',providerEmailPrompt:'Indtast en e-mailadresse, så vi kan bekræfte den og afslutte login.',providerVerifyPrompt:'Bekræft din e-mailadresse for at afslutte login.',providerEmailSubmit:'Send bekræftelsesmail',providerEmailSent:'Tjek din e-mail for et bekræftelseslink, så du kan afslutte login.',providerPending:'Tjek din e-mail for et bekræftelseslink, så du kan afslutte login.',providerUnavailable:'Denne loginmulighed er ikke konfigureret endnu.',providerSigninError:'Login kunne ikke bekræftes. Prøv igen.',providerVerifyError:'Bekræft din e-mailadresse for at fortsætte.'}
 };
 const apiErrors={
   da:{
@@ -102,6 +115,11 @@ const apiErrors={
     'This verification link is invalid or expired.':'Bekræftelseslinket er ugyldigt eller udløbet.',
     'This password reset link is invalid or expired.':'Linket til nulstilling er ugyldigt eller udløbet.',
     'This invitation is invalid, expired, or for another email address.':'Invitationen er ugyldig, udløbet eller sendt til en anden e-mailadresse.',
+    'This sign-in request is invalid or expired.':'Loginanmodningen er ugyldig eller udløbet.',
+    'This email matches multiple accounts. Contact the administrator.':'E-mailadressen matcher flere konti. Kontakt administratoren.',
+    'This email could not be linked to an account.':'E-mailadressen kunne ikke knyttes til en konto.',
+    'This identity is already linked to another account.':'Denne identitet er allerede knyttet til en anden konto.',
+    'Invalid family invitation.':'Familieinvitationen er ugyldig.',
     'You already belong to a family.':'Du er allerede medlem af en familie.'
   }
 };
@@ -118,8 +136,10 @@ async function api(path,body){
 }
 function status(text,isError=false){$('#status').textContent=text;$('#status').style.color=isError?'#a33':'#13745c'}
 function show(form){
-  ['loginForm','registerForm','emailForm','verifyForm','resetForm'].forEach(id=>$('#'+id).hidden=id!==form);
-  $('.switch').hidden=form==='emailForm'||form==='verifyForm'||form==='resetForm';
+  ['loginForm','registerForm','emailForm','verifyForm','providerVerifyForm','resetForm'].forEach(id=>$('#'+id).hidden=id!==form);
+  $('.switch').hidden=['emailForm','verifyForm','providerVerifyForm','resetForm'].includes(form);
+  $('#providerButtons').hidden=form!=='loginForm'||!document.querySelector('.provider-buttons a:not([hidden])');
+  $('#providerEmailPrompt').hidden=form!=='emailForm'||$('#emailSubmit').dataset.action!=='provider';
   $('#loginMode').setAttribute('aria-pressed',String(form==='loginForm'));
   $('#registerMode').setAttribute('aria-pressed',String(form==='registerForm'));
   status('');
@@ -134,8 +154,8 @@ function acceptInviteAndGo(){
 }
 $('#loginMode').onclick=()=>show('loginForm');
 $('#registerMode').onclick=()=>show('registerForm');
-$('#forgotMode').onclick=()=>{show('emailForm');$('#emailSubmit').textContent=t('emailReset');$('#emailSubmit').dataset.action='reset'};
-$('#resendMode').onclick=()=>{show('emailForm');$('#emailSubmit').textContent=t('emailResend');$('#emailSubmit').dataset.action='resend'};
+$('#forgotMode').onclick=()=>{$('#emailSubmit').textContent=t('emailReset');$('#emailSubmit').dataset.action='reset';show('emailForm')};
+$('#resendMode').onclick=()=>{$('#emailSubmit').textContent=t('emailResend');$('#emailSubmit').dataset.action='resend';show('emailForm')};
 $('#backLogin').onclick=()=>show('loginForm');
 $('#loginForm').onsubmit=async e=>{
   e.preventDefault();status('');
@@ -152,6 +172,14 @@ $('#emailForm').onsubmit=async e=>{
   e.preventDefault();status('');
   try{
     const action=$('#emailSubmit').dataset.action;
+    if(action==='provider'){
+      await api('/auth/provider/email',{
+        token:params.get('provider_email'),
+        email:$('#emailAddress').value,
+        invite:params.get('invite')
+      });
+      show('loginForm');status(t('providerEmailSent'));return;
+    }
     await api(action==='reset'?'/auth/password-reset/request':'/auth/resend-verification',{email:$('#emailAddress').value});
     status(t('generic'));
   }catch(error){status(error.message,true)}
@@ -160,6 +188,19 @@ $('#verifyForm').onsubmit=async e=>{
   e.preventDefault();
   try{await api('/auth/verify',{token:params.get('verify')});history.replaceState(null,'','/auth');show('loginForm');status(t('verified'))}
   catch(error){status(error.message,true)}
+};
+$('#providerVerifyForm').onsubmit=async e=>{
+  e.preventDefault();
+  try{
+    await api('/auth/provider/verify',{token:params.get('provider_verify')});
+    await csrfToken();
+    if(params.has('invite')){
+      history.replaceState(null,'','/auth#invite='+encodeURIComponent(params.get('invite')));
+      acceptInviteAndGo();
+    }else{
+      history.replaceState(null,'','/auth');location.replace('/');
+    }
+  }catch(error){status(error.message,true)}
 };
 $('#resetForm').onsubmit=async e=>{
   e.preventDefault();
@@ -178,7 +219,24 @@ $('#resetForm').onsubmit=async e=>{
       script.onload=()=>{captchaWidget=window.turnstile.render('#captcha',{sitekey:config.turnstile_site_key,theme:'auto',action:'signup'})};
       document.head.appendChild(script);
     }
-    if(params.has('verify'))show('verifyForm');
+    const providerConfig=await (await fetch('/api/auth/providers')).json();
+    for(const provider of providerConfig.providers||[]){
+      const link=$('#'+provider+'SignIn');
+      if(link){
+        link.hidden=false;
+        if(params.has('invite'))link.href+='?invite='+encodeURIComponent(params.get('invite'));
+      }
+    }
+    if(params.has('provider_verify')){
+      show('providerVerifyForm');
+    }
+    else if(params.has('provider_email')){
+      $('#emailAddress').value=params.get('email')||'';
+      $('#emailSubmit').textContent=t('providerEmailSubmit');
+      $('#emailSubmit').dataset.action='provider';
+      show('emailForm');
+    }
+    else if(params.has('verify'))show('verifyForm');
     else if(params.has('reset'))show('resetForm');
     else if(params.has('invite')){
       const response=await fetch('/api/auth/me');
@@ -188,6 +246,10 @@ $('#resetForm').onsubmit=async e=>{
       if(response.ok){acceptInviteAndGo();return}
       show('loginForm');
     }
+    if(params.has('provider_pending')){show('loginForm');status(t('providerPending'))}
+    else if(params.get('provider_error')==='unavailable'){show('loginForm');status(t('providerUnavailable'),true)}
+    else if(params.get('provider_error')==='verify'){show('loginForm');status(t('providerVerifyError'),true)}
+    else if(params.has('provider_error')){show('loginForm');status(t('providerSigninError'),true)}
   }catch(error){status(error.message,true)}
 })();
 </script>

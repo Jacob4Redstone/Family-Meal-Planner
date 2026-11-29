@@ -6,9 +6,24 @@ Meals → automatic planning → leftovers → shared weekly shopping lists.
 
 - Danish and English interface, with the language preference saved in the browser.
 - Monthly and weekly planning, manual edits, bulk edits, leftovers, and shopping lists.
-- Email/password accounts with verified email, password reset, and Cloudflare Turnstile signup checks.
+- Email/password accounts with verified email, password reset, and Cloudflare Turnstile signup checks. Google, Apple, and Facebook sign-in are supported when configured.
 - Private personal planners and a shared family planner. A user can join one family; its members share meals, calendar, shopping list, and checked-off grocery items. Members can invite and remove other members; the family owner cannot be removed.
-- Google and Facebook sign-in are not included yet.
+
+### External identity providers
+
+Provider credentials are optional. Set the relevant variables in `/etc/mealplanner.env` (Proxmox) or `.env` (Docker); never add credentials or private keys to Git or paste them into support requests. The callback URLs use the exact `PUBLIC_BASE_URL` host:
+
+- Google: `https://your-domain.example/api/auth/google/callback`
+- Apple: `https://your-domain.example/api/auth/apple/callback`
+- Facebook: `https://your-domain.example/api/auth/facebook/callback`
+
+In the Google Cloud console, configure an OAuth web client, add the callback URL as an authorized redirect URI, and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+
+For Apple, create a Sign in with Apple Services ID and configure the domain and return URL above. Set `APPLE_CLIENT_ID` to the Services ID, plus the Apple Team ID and Key ID. Copy the generated `.p8` key to a protected file on the app host, for example `/etc/mealplanner/apple-signin-key.p8`, readable by the `mealplanner` service account but not other users; set `APPLE_PRIVATE_KEY_FILE` to that absolute path. Do not put the private key contents in `.env`.
+
+For Facebook, create an app, add the Facebook Login product, configure the callback URL as a valid OAuth redirect URI, and set `FACEBOOK_CLIENT_ID` and `FACEBOOK_CLIENT_SECRET`. Request only the standard `email` and `public_profile` permissions; follow Meta's app review and publishing requirements before making the app available to people outside its development roles.
+
+After configuring a provider, restart the app (for Docker, recreate the app container so it receives the updated environment). The sign-in page displays only providers with the required configuration. Google/Apple accounts are linked to an existing planner account only when the provider asserts that the matching email is verified. Facebook does not provide a verified-email assertion to this flow, so it always requires a verification link sent by the planner. If a provider omits an email, the user is asked to enter one and verify it. Linking preserves the existing planner user and its personal/family workspaces. Provider-only accounts can also set a password later through the normal password-reset flow.
 
 ## Deployment and security
 

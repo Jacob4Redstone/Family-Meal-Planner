@@ -1,7 +1,19 @@
+import base64
+import hashlib
+import json
 import re
+import secrets
 import smtplib
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
 
-from flask import Blueprint, abort, current_app, g, jsonify, request, session
+from flask import Blueprint, abort, current_app, g, jsonify, redirect, request, session
+import jwt
+from jwt import PyJWKClient
+from jwt.exceptions import InvalidTokenError, PyJWKClientError
 
 from security import (
     CaptchaServiceError,
@@ -19,6 +31,12 @@ from security import (
 
 bp = Blueprint("accounts", __name__, url_prefix="/api")
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$")
+PROVIDERS = ("google", "apple", "facebook")
+FACEBOOK_GRAPH_VERSION = "v27.0"
+
+
+class ProviderAuthError(Exception):
+    pass
 
 
 def db():
@@ -69,6 +87,432 @@ def _mail_link(action, token):
     return f"{_base_url()}/auth#{action}={token}"
 
 
+def _provider_settings(provider):
+    if provider == "google":
+        settings = {
+            "client_id": current_app.config["GOOGLE_CLIENT_ID"],
+            "client_secret": current_app.config["GOOGLE_CLIENT_SECRET"],
+        }
+        return settings if all(settings.values()) else None
+    if provider == "apple":
+        settings = {
+            "client_id": current_app.config["APPLE_CLIENT_ID"],
+            "team_id": current_app.config["APPLE_TEAM_ID"],
+            "key_id": current_app.config["APPLE_KEY_ID"],
+            "private_key_file": current_app.config["APPLE_PRIVATE_KEY_FILE"],
+        }
+        return settings if all(settings.values()) and Path(settings["private_key_file"]).is_file() else None
+    if provider == "facebook":
+        settings = {
+            "client_id": current_app.config["FACEBOOK_CLIENT_ID"],
+            "client_secret": current_app.config["FACEBOOK_CLIENT_SECRET"],
+        }
+        return settings if all(settings.values()) else None
+    return None
+
+
+def _provider_callback_url(provider):
+    return f"{_base_url()}/api/auth/{provider}/callback"
+
+
+def _oauth_request(url, data=None):
+    encoded = urllib.parse.urlencode(data).encode("ascii") if data is not None else None
+    req = urllib.request.Request(
+        url,
+        data=encoded,
+        headers={"Accept": "application/json"},
+        method="POST" if data is not None else "GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as response:
+            result = json.loads(response.read(65536).decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raise ProviderAuthError("The identity provider rejected the sign-in request.") from exc
+    except (urllib.error.URLError, TimeoutError, ValueError, UnicodeDecodeError) as exc:
+        raise ProviderAuthError("The identity provider could not be reached.") from exc
+    if not isinstance(result, dict):
+        raise ProviderAuthError("The identity provider returned an invalid response.")
+    return result
+
+
+def _apple_client_secret(settings):
+    try:
+        private_key = Path(settings["private_key_file"]).read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ProviderAuthError("Apple sign-in is not configured correctly.") from exc
+    now = int(time.time())
+    try:
+        return jwt.encode(
+            {
+                "iss": settings["team_id"],
+                "iat": now,
+                "exp": now + 300,
+                "aud": "https://appleid.apple.com",
+                "sub": settings["client_id"],
+            },
+            private_key,
+            algorithm="ES256",
+            headers={"kid": settings["key_id"]},
+        )
+    except jwt.PyJWTError as exc:
+        raise ProviderAuthError("Apple sign-in is not configured correctly.") from exc
+
+
+def _exchange_provider_code(provider, settings, code, verifier):
+    callback = _provider_callback_url(provider)
+    if provider == "facebook":
+        token_data = _oauth_request(
+            "https://graph.facebook.com/"
+            + FACEBOOK_GRAPH_VERSION
+            + "/oauth/access_token?"
+            + urllib.parse.urlencode({
+                "client_id": settings["client_id"],
+                "client_secret": settings["client_secret"],
+                "redirect_uri": callback,
+                "code": code,
+            })
+        )
+        access_token = token_data.get("access_token")
+        if not isinstance(access_token, str) or not access_token:
+            raise ProviderAuthError("Facebook did not return an access token.")
+        debug = _oauth_request(
+            "https://graph.facebook.com/"
+            + FACEBOOK_GRAPH_VERSION
+            + "/debug_token?"
+            + urllib.parse.urlencode({
+                "input_token": access_token,
+                "access_token": settings["client_id"] + "|" + settings["client_secret"],
+            })
+        ).get("data")
+        if (
+            not isinstance(debug, dict)
+            or debug.get("is_valid") is not True
+            or str(debug.get("app_id")) != settings["client_id"]
+        ):
+            raise ProviderAuthError("Facebook returned an invalid access token.")
+        profile = _oauth_request(
+            "https://graph.facebook.com/"
+            + FACEBOOK_GRAPH_VERSION
+            + "/me?"
+            + urllib.parse.urlencode({"fields": "id,email", "access_token": access_token})
+        )
+        if not isinstance(profile.get("id"), str) or profile["id"] != str(debug.get("user_id")):
+            raise ProviderAuthError("Facebook returned an invalid account.")
+        return profile["id"], profile.get("email"), False
+
+    data = {
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": callback,
+        "client_id": settings["client_id"],
+    }
+    if provider == "google":
+        data["client_secret"] = settings["client_secret"]
+        data["code_verifier"] = verifier
+        token_data = _oauth_request("https://oauth2.googleapis.com/token", data)
+        issuer = "https://accounts.google.com"
+        jwks_url = "https://www.googleapis.com/oauth2/v3/certs"
+    else:
+        data["client_secret"] = _apple_client_secret(settings)
+        token_data = _oauth_request("https://appleid.apple.com/auth/token", data)
+        issuer = "https://appleid.apple.com"
+        jwks_url = "https://appleid.apple.com/auth/keys"
+
+    id_token = token_data.get("id_token")
+    if not isinstance(id_token, str) or not id_token:
+        raise ProviderAuthError("The identity provider did not return an ID token.")
+    try:
+        signing_key = PyJWKClient(jwks_url, timeout=10).get_signing_key_from_jwt(id_token)
+        claims = jwt.decode(
+            id_token,
+            signing_key.key,
+            algorithms=["RS256"],
+            audience=settings["client_id"],
+            issuer=issuer,
+            options={"require": ["exp", "iat", "iss", "aud", "sub", "nonce"]},
+        )
+    except (InvalidTokenError, PyJWKClientError) as exc:
+        raise ProviderAuthError("The identity provider returned an invalid ID token.") from exc
+    expected_nonce = session.get("_oauth_nonce")
+    audiences = claims.get("aud")
+    if (
+        not isinstance(expected_nonce, str)
+        or not isinstance(claims.get("nonce"), str)
+        or not secrets.compare_digest(claims["nonce"], expected_nonce)
+        or (
+            isinstance(audiences, list)
+            and len(audiences) > 1
+            and claims.get("azp") != settings["client_id"]
+        )
+        or (
+            claims.get("azp") is not None
+            and claims.get("azp") != settings["client_id"]
+        )
+    ):
+        raise ProviderAuthError("The identity provider sign-in could not be verified.")
+    subject = claims.get("sub")
+    email = claims.get("email")
+    email_verified = claims.get("email_verified") is True or claims.get("email_verified") == "true"
+    if not isinstance(subject, str) or not subject:
+        raise ProviderAuthError("The identity provider returned an invalid account.")
+    return subject, email, email_verified
+
+
+def _provider_email(email):
+    if not isinstance(email, str):
+        return None
+    normalized = email.strip().lower()
+    return normalized if len(normalized) <= 254 and EMAIL_RE.fullmatch(normalized) else None
+
+
+def _create_pending_provider_login(connection, provider, subject, email=None):
+    raw_token = new_token()
+    connection.execute(
+        "INSERT INTO pending_provider_logins (token_hash, provider, subject, email, expires_at) "
+        "VALUES (?, ?, ?, ?, NOW() + INTERVAL '30 minutes')",
+        (token_digest(raw_token), provider, subject, email),
+    )
+    connection.commit()
+    return raw_token
+
+
+def _provider_email_form_url(raw_token, email=None, invite=None):
+    values = {"provider_email": raw_token}
+    if email:
+        values["email"] = email
+    if invite:
+        values["invite"] = invite
+    return "/auth#" + urllib.parse.urlencode(values)
+
+
+def _send_provider_verification(connection, pending, email, invite=None):
+    settings = get_smtp_settings(connection)
+    if not settings:
+        abort(503, "Email delivery is not configured.")
+    raw_email_token = new_token()
+    connection.execute(
+        "UPDATE pending_provider_logins SET email=?, email_token_hash=? "
+        "WHERE token_hash=?",
+        (email, token_digest(raw_email_token), pending["token_hash"]),
+    )
+    connection.commit()
+    verification_link = _base_url() + "/auth#" + urllib.parse.urlencode({
+        "provider_verify": raw_email_token,
+        **({"invite": invite} if invite else {}),
+    })
+    send_email(
+        settings,
+        email,
+        "Verify your Meal Planner account",
+        "Verify your email address using this link (valid for 30 minutes):\n\n"
+        + verification_link,
+    )
+
+
+def _link_provider_identity(connection, provider, subject, email, commit=True):
+    matching = connection.execute(
+        "SELECT id, email, auth_version, personal_workspace_id FROM users "
+        "WHERE LOWER(email)=LOWER(?) ORDER BY id LIMIT 2 FOR UPDATE",
+        (email,),
+    ).fetchall()
+    if len(matching) > 1:
+        raise ProviderAuthError("This email matches multiple accounts. Contact the administrator.")
+    user = matching[0] if matching else None
+    if user:
+        connection.execute("UPDATE users SET email_verified=TRUE WHERE id=?", (user["id"],))
+    else:
+        user = connection.execute(
+            "INSERT INTO users (email, password_hash, email_verified) "
+            "VALUES (?, NULL, TRUE) ON CONFLICT (email) DO NOTHING "
+            "RETURNING id, email, auth_version, personal_workspace_id",
+            (email,),
+        ).fetchone()
+        if not user:
+            user = connection.execute(
+                "SELECT id, email, auth_version, personal_workspace_id FROM users "
+                "WHERE LOWER(email)=LOWER(?) ORDER BY id LIMIT 2 FOR UPDATE",
+                (email,),
+            ).fetchall()
+            if len(user) != 1:
+                raise ProviderAuthError("This email could not be linked to an account.")
+            user = user[0]
+            connection.execute("UPDATE users SET email_verified=TRUE WHERE id=?", (user["id"],))
+    if not user["personal_workspace_id"]:
+        workspace = connection.execute(
+            "INSERT INTO workspaces (kind, name) VALUES ('personal', ?) RETURNING id",
+            (email.split("@", 1)[0][:80],),
+        ).fetchone()
+        connection.execute(
+            "UPDATE users SET personal_workspace_id=? WHERE id=?",
+            (workspace["id"], user["id"]),
+        )
+        user["personal_workspace_id"] = workspace["id"]
+    linked = connection.execute(
+        "INSERT INTO provider_identities (provider, subject, user_id) VALUES (?, ?, ?) "
+        "ON CONFLICT (provider, subject) DO NOTHING RETURNING user_id",
+        (provider, subject, user["id"]),
+    ).fetchone()
+    if not linked:
+        linked = connection.execute(
+            "SELECT user_id FROM provider_identities WHERE provider=? AND subject=?",
+            (provider, subject),
+        ).fetchone()
+        if not linked or linked["user_id"] != user["id"]:
+            raise ProviderAuthError("This identity is already linked to another account.")
+    if commit:
+        connection.commit()
+    return user
+
+
+def _provider_callback(provider):
+    settings = _provider_settings(provider)
+    oauth_provider = session.pop("_oauth_provider", None)
+    oauth_state = session.pop("_oauth_state", None)
+    invite = session.pop("_oauth_invite", None)
+    nonce = session.pop("_oauth_nonce", None)
+    verifier = session.pop("_oauth_verifier", "")
+    supplied_state = request.args.get("state", "")
+    if (
+        not settings
+        or oauth_provider != provider
+        or not isinstance(oauth_state, str)
+        or not supplied_state
+        or not secrets.compare_digest(oauth_state, supplied_state)
+    ):
+        return redirect("/auth#provider_error=signin")
+    if request.args.get("error"):
+        return redirect("/auth#provider_error=signin")
+    code = request.args.get("code")
+    if not code or len(code) > 4096:
+        return redirect("/auth#provider_error=signin")
+    try:
+        if nonce:
+            session["_oauth_nonce"] = nonce
+        subject, email, email_verified = _exchange_provider_code(
+            provider,
+            settings,
+            code,
+            verifier,
+        )
+        connection = db()
+        identity = connection.execute(
+            "SELECT u.id, u.email, u.email_verified, u.auth_version, "
+            "u.personal_workspace_id FROM provider_identities p "
+            "JOIN users u ON u.id=p.user_id WHERE p.provider=? AND p.subject=?",
+            (provider, subject),
+        ).fetchone()
+        if identity:
+            if not identity["email_verified"]:
+                return redirect("/auth#provider_error=verify")
+            _set_login(identity)
+            return redirect(
+                "/auth#" + urllib.parse.urlencode({"invite": invite})
+                if invite else "/"
+            )
+        normalized_email = _provider_email(email)
+        if email_verified and normalized_email:
+            user = _link_provider_identity(connection, provider, subject, normalized_email)
+            _set_login(user)
+            return redirect(
+                "/auth#" + urllib.parse.urlencode({"invite": invite})
+                if invite else "/"
+            )
+        raw_pending = _create_pending_provider_login(
+            connection,
+            provider,
+            subject,
+            normalized_email,
+        )
+        if normalized_email:
+            if not get_smtp_settings(connection):
+                return redirect(_provider_email_form_url(raw_pending, normalized_email, invite))
+            pending = {"token_hash": token_digest(raw_pending)}
+            try:
+                _send_provider_verification(connection, pending, normalized_email, invite)
+            except (OSError, smtplib.SMTPException):
+                current_app.logger.exception("Provider verification email could not be sent.")
+                return redirect(_provider_email_form_url(raw_pending, normalized_email, invite))
+            return redirect(
+                "/auth#" + urllib.parse.urlencode({
+                    "provider_pending": 1,
+                    **({"invite": invite} if invite else {}),
+                })
+            )
+        return redirect(_provider_email_form_url(raw_pending, invite=invite))
+    except ProviderAuthError:
+        current_app.logger.warning("Sign-in with %s could not be verified.", provider)
+        return redirect("/auth#provider_error=signin")
+
+
+@bp.get("/auth/providers")
+def auth_providers():
+    return jsonify(providers=[
+        provider for provider in PROVIDERS if _provider_settings(provider)
+    ])
+
+
+@bp.get("/auth/<provider>/start")
+def provider_start(provider):
+    settings = _provider_settings(provider)
+    if not settings:
+        return redirect("/auth#provider_error=unavailable")
+
+    state = new_token()
+    session["_oauth_provider"] = provider
+    session["_oauth_state"] = state
+    invite = request.args.get("invite")
+    if invite and len(invite) <= 256:
+        session["_oauth_invite"] = invite
+    else:
+        session.pop("_oauth_invite", None)
+    callback = _provider_callback_url(provider)
+    params = {
+        "client_id": settings["client_id"],
+        "redirect_uri": callback,
+        "response_type": "code",
+        "state": state,
+    }
+    if provider == "google":
+        nonce = new_token()
+        verifier = secrets.token_urlsafe(48)
+        challenge = base64.urlsafe_b64encode(
+            hashlib.sha256(verifier.encode("ascii")).digest()
+        ).rstrip(b"=").decode("ascii")
+        session["_oauth_nonce"] = nonce
+        session["_oauth_verifier"] = verifier
+        params.update({
+            "scope": "openid email profile",
+            "nonce": nonce,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+        })
+        authorization_url = "https://accounts.google.com/o/oauth2/v2/auth"
+    elif provider == "apple":
+        nonce = new_token()
+        session["_oauth_nonce"] = nonce
+        params.update({
+            "scope": "openid email",
+            "nonce": nonce,
+            "response_mode": "query",
+        })
+        authorization_url = "https://appleid.apple.com/auth/authorize"
+    elif provider == "facebook":
+        params["scope"] = "email,public_profile"
+        authorization_url = (
+            "https://www.facebook.com/" + FACEBOOK_GRAPH_VERSION + "/dialog/oauth"
+        )
+    else:
+        return redirect("/auth#provider_error=unavailable")
+    return redirect(authorization_url + "?" + urllib.parse.urlencode(params))
+
+
+@bp.get("/auth/<provider>/callback")
+def provider_callback(provider):
+    if provider not in PROVIDERS:
+        return redirect("/auth#provider_error=signin")
+    return _provider_callback(provider)
+
+
 def _send_verification(connection, user):
     settings = get_smtp_settings(connection)
     if not settings:
@@ -110,6 +554,66 @@ def auth_config():
         )
         and get_smtp_settings(db()) is not None,
     )
+
+
+@bp.post("/auth/provider/email")
+def request_provider_email_verification():
+    body = _body()
+    raw_token = _token(body)
+    email = _provider_email(body.get("email"))
+    if not email:
+        abort(400, "Enter a valid email address.")
+    invite = body.get("invite")
+    if invite is not None and (not isinstance(invite, str) or len(invite) > 256):
+        abort(400, "Invalid family invitation.")
+    connection = db()
+    rate_limit(connection, f"provider-email-ip:{request.remote_addr}", 10)
+    rate_limit(connection, f"provider-email-token:{token_digest(raw_token)}", 4)
+    pending = connection.execute(
+        "SELECT token_hash FROM pending_provider_logins "
+        "WHERE token_hash=? AND expires_at > NOW() FOR UPDATE",
+        (token_digest(raw_token),),
+    ).fetchone()
+    if not pending:
+        abort(400, "This sign-in request is invalid or expired.")
+    try:
+        _send_provider_verification(connection, pending, email, invite)
+    except (OSError, smtplib.SMTPException):
+        current_app.logger.exception("Provider verification email could not be sent.")
+        abort(503, "Could not send verification email. Please try again.")
+    return jsonify(ok=True)
+
+
+@bp.post("/auth/provider/verify")
+def verify_provider_email():
+    body = _body()
+    raw_token = _token(body)
+    connection = db()
+    rate_limit(connection, f"provider-verify-ip:{request.remote_addr}", 20)
+    pending = connection.execute(
+        "SELECT token_hash, provider, subject, email FROM pending_provider_logins "
+        "WHERE email_token_hash=? AND email IS NOT NULL AND expires_at > NOW() FOR UPDATE",
+        (token_digest(raw_token),),
+    ).fetchone()
+    if not pending:
+        abort(400, "This verification link is invalid or expired.")
+    try:
+        user = _link_provider_identity(
+            connection,
+            pending["provider"],
+            pending["subject"],
+            pending["email"],
+            commit=False,
+        )
+    except ProviderAuthError as exc:
+        abort(409, str(exc))
+    connection.execute(
+        "DELETE FROM pending_provider_logins WHERE token_hash=?",
+        (pending["token_hash"],),
+    )
+    connection.commit()
+    _set_login(user)
+    return jsonify(ok=True)
 
 
 @bp.get("/auth/csrf")
@@ -222,12 +726,16 @@ def login():
         "FROM users WHERE email=?",
         (email,),
     ).fetchone()
-    password_hash = user["password_hash"] if user else current_app.config["DUMMY_PASSWORD_HASH"]
+    password_hash = (
+        user["password_hash"]
+        if user and user["password_hash"]
+        else current_app.config["DUMMY_PASSWORD_HASH"]
+    )
     password_matches = verify_password(
         password_hash,
         password,
     )
-    if not user or not password_matches:
+    if not user or not user["password_hash"] or not password_matches:
         abort(401, "Email or password is incorrect.")
     if not user["email_verified"]:
         abort(403, "Verify your email before signing in.")

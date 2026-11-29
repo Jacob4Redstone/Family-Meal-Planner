@@ -730,6 +730,16 @@ def auth_page():
     return app.send_static_file("auth.html")
 
 
+@app.get("/privacy")
+def privacy_page():
+    return app.send_static_file("privacy.html")
+
+
+@app.get("/data-deletion")
+def data_deletion_page():
+    return app.send_static_file("data-deletion.html")
+
+
 @app.get("/admin")
 def admin_page():
     user_id = session.get("user_id")

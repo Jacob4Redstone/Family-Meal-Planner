@@ -16,6 +16,8 @@ header h1{font:700 1.2rem var(--serif);margin:0}
 .language-picker select{width:auto}
 .account-tools{display:flex;align-items:center;gap:.45rem;margin-left:auto}
 .account-tools select{width:auto;min-width:8rem}
+.policy-links{max-width:1200px;margin:0 auto;padding:1rem;text-align:center;font-size:.88rem;color:var(--muted)}
+.policy-links a{color:var(--blue)}
 nav{display:flex;gap:.25rem}
 nav button{font:inherit;background:none;border:0;border-bottom:3px solid transparent;padding:.45rem .8rem;color:var(--muted);cursor:pointer;min-height:44px}
 nav button[aria-current=page]{color:var(--ink);border-color:var(--blue);font-weight:600}
@@ -346,6 +348,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const translations={
   da:{
     appTitle:'Madplanlægger',sections:'Sektioner',calendar:'Kalender',shopping:'Indkøbsliste',meals:'Måltider',language:'Sprog',
+    privacy:'Privatliv',dataDeletion:'Sletning af data',
     workspace:'Plan',family:'Familie',admin:'Admin',logout:'Log ud',familySettingsTitle:'Familieindstillinger',
     familyName:'Familienavn',createFamily:'Opret familie',inviteEmail:'Invitér med e-mail',sendInvite:'Send invitation',
     members:'Medlemmer',familyCreated:'Familien er oprettet.',inviteSent:'Invitationen er sendt.',memberRemoved:'Medlemmet er fjernet.',
@@ -408,6 +411,7 @@ const translations={
   },
   en:{
     appTitle:'Meal planner',sections:'Sections',calendar:'Calendar',shopping:'Shopping list',meals:'Meals',language:'Language',
+    privacy:'Privacy',dataDeletion:'Data deletion',
     workspace:'Planner',family:'Family',admin:'Admin',logout:'Sign out',familySettingsTitle:'Family settings',
     familyName:'Family name',createFamily:'Create family',inviteEmail:'Invite by email',sendInvite:'Send invitation',
     members:'Members',familyCreated:'Family created.',inviteSent:'Invitation sent.',memberRemoved:'Member removed.',
@@ -857,5 +861,6 @@ guard(async()=>{
   await loadProfile();await loadMeals();await renderCalendar();
 })();
 </script>
+<footer class="policy-links"><a href="/privacy" data-i18n="privacy">Privacy</a> · <a href="/data-deletion" data-i18n="dataDeletion">Data deletion</a></footer>
 </body>
 </html>

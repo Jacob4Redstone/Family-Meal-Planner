@@ -23,6 +23,8 @@ For Apple, create a Sign in with Apple Services ID and configure the domain and 
 
 For Facebook, create an app, add the Facebook Login product, configure the callback URL as a valid OAuth redirect URI, and set `FACEBOOK_CLIENT_ID` and `FACEBOOK_CLIENT_SECRET`. Request only the standard `email` and `public_profile` permissions; follow Meta's app review and publishing requirements before making the app available to people outside its development roles.
 
+For Meta's publishing settings, use `https://madplan.dr4chmann.com/privacy` as the Privacy Policy URL and `https://madplan.dr4chmann.com/data-deletion` as the Data Deletion Instructions URL. The deletion page is an instruction page, not a signed-request callback: Facebook sign-in data deletion requests are handled manually by email and remove the Facebook identity link, while planner and shared family data remain. Select Meta's instructions-URL option; if the dashboard requires a callback instead, this app does not currently provide one.
+
 After configuring a provider, restart the app (for Docker, recreate the app container so it receives the updated environment). The sign-in page displays only providers with the required configuration. Google/Apple accounts are linked to an existing planner account only when the provider asserts that the matching email is verified. Facebook does not provide a verified-email assertion to this flow, so it always requires a verification link sent by the planner. If a provider omits an email, the user is asked to enter one and verify it. Linking preserves the existing planner user and its personal/family workspaces. Provider-only accounts can also set a password later through the normal password-reset flow.
 
 ## Deployment and security

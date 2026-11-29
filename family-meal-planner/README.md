@@ -32,13 +32,32 @@ PostgreSQL runs on the same host as the app. It is not published to the host or 
 6. Sign in, visit `/admin`, and configure SMTP. SMTP settings are encrypted in PostgreSQL using `SMTP_SETTINGS_KEY`; the key itself stays outside the database.
 7. After initial setup and any migration, add the Turnstile site and secret keys to `.env`, then apply the environment change with `docker compose up -d --force-recreate mealplanner`. Public signup is enabled only when both SMTP and Turnstile are configured. Verification, reset, and family-invitation emails use the configured SMTP server.
 
+SMTP connections are made by the app on the LXC/host, not by Cloudflare or the browser. The admin page supports no TLS, STARTTLS, and implicit TLS. Use the mode specified by your mail provider. Plain SMTP sends email without transport encryption; only select it when the provider explicitly requires it and no SMTP credentials are sent.
+
 `SMTP_SETTINGS_KEY` can be generated with Python after installing the app dependencies:
 
     python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 
 ### Proxmox LXC
 
-The installers provision PostgreSQL locally and write database and cryptographic secrets to `/etc/mealplanner.env`. The app service and PostgreSQL remain on the LXC. Set `PUBLIC_BASE_URL`, `CF_ACCESS_TEAM_DOMAIN`, and `CF_ACCESS_AUD` in that file, configure the Cloudflare Access MFA application, then restart `mealplanner`.
+The installers provision PostgreSQL locally and write database and cryptographic secrets to `/etc/mealplanner.env`. The app service and PostgreSQL remain on the LXC. Set `PUBLIC_BASE_URL` to the public app URL, such as `https://madplan.example.com`. Set `CF_ACCESS_TEAM_DOMAIN` to the team domain shown in Cloudflare Access, such as `your-team.cloudflareaccess.com` (without `https://`). Set `CF_ACCESS_AUD` to the application’s **Audience (AUD) tag** from Cloudflare Zero Trust → Access → Applications → your app. Both Access values are required for `/admin` and `/api/admin/*`; the app returns a configuration error until they are set. Configure the Cloudflare Access application to protect those routes and require MFA, then restart `mealplanner`.
+
+Before creating the admin, make sure systemd loads that environment file:
+
+    systemctl show mealplanner -p EnvironmentFiles --value
+
+If this prints no path, add a service drop-in inside the LXC as root:
+
+    install -d -m 0755 /etc/systemd/system/mealplanner.service.d
+    printf '%s\n' '[Unit]' 'After=network.target postgresql.service' 'Requires=postgresql.service' '' '[Service]' 'EnvironmentFile=/etc/mealplanner.env' 'RuntimeDirectory=mealplanner' 'RuntimeDirectoryMode=0750' 'Environment=XDG_RUNTIME_DIR=/run/mealplanner' >/etc/systemd/system/mealplanner.service.d/runtime.conf
+    systemctl daemon-reload
+    systemctl reset-failed mealplanner
+    systemctl restart mealplanner
+
+Verify that the service is active and responds locally before continuing:
+
+    systemctl is-active mealplanner
+    curl -sS -D- --max-time 5 http://127.0.0.1:8080/auth -o /dev/null
 
 Create the initial admin by loading the environment and running Flask as the service user:
 

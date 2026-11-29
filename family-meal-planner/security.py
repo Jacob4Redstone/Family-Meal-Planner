@@ -142,8 +142,11 @@ def send_email(settings, recipient, subject, body):
     message.set_content(body)
 
     host, port = settings["host"], int(settings["port"])
+    tls_mode = settings.get("tls_mode", "starttls")
+    if tls_mode not in ("none", "starttls", "ssl"):
+        raise RuntimeError("Invalid SMTP TLS mode.")
     context = ssl.create_default_context()
-    if port == 465:
+    if tls_mode == "ssl":
         with smtplib.SMTP_SSL(host, port, context=context, timeout=15) as server:
             if settings.get("username"):
                 server.login(settings["username"], settings["password"])
@@ -151,8 +154,9 @@ def send_email(settings, recipient, subject, body):
     else:
         with smtplib.SMTP(host, port, timeout=15) as server:
             server.ehlo()
-            server.starttls(context=context)
-            server.ehlo()
+            if tls_mode == "starttls":
+                server.starttls(context=context)
+                server.ehlo()
             if settings.get("username"):
                 server.login(settings["username"], settings["password"])
             server.send_message(message)

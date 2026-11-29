@@ -492,6 +492,7 @@ def smtp_settings():
         username=settings.get("username", ""),
         from_email=settings["from_email"],
         has_password=bool(settings.get("password")),
+        tls_mode=settings.get("tls_mode", "starttls"),
     )
 
 
@@ -507,6 +508,9 @@ def save_smtp_settings():
         port = int(body.get("port"))
     except (TypeError, ValueError):
         abort(400, "Enter a valid SMTP port.")
+    tls_mode = body.get("tls_mode", "starttls")
+    if tls_mode not in ("none", "starttls", "ssl"):
+        abort(400, "Choose a valid SMTP security mode.")
     host = body["host"].strip()
     from_email = body["from_email"].strip()
     username = body["username"].strip()
@@ -522,6 +526,7 @@ def save_smtp_settings():
     settings = {
         "host": host[:255],
         "port": port,
+        "tls_mode": tls_mode,
         "username": username[:255],
         "password": password[:1024],
         "from_email": from_email[:254],

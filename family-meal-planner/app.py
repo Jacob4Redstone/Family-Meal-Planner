@@ -234,41 +234,80 @@ def clear_plan():
     return jsonify(cleared=cleared)
 
 
+def apply_plan_day(c, day, kind, meal=None, label=""):
+    next_day = (date.fromisoformat(day) + timedelta(days=1)).isoformat()
+    old = c.execute("SELECT kind, meal_id FROM plan WHERE day=?", (day,)).fetchone()
+    if old and old["kind"] == "meal":
+        next_entry = c.execute(
+            "SELECT kind, meal_id FROM plan WHERE day=?", (next_day,)
+        ).fetchone()
+        if next_entry and next_entry["kind"] == "leftover" and next_entry["meal_id"] == old["meal_id"]:
+            c.execute("DELETE FROM plan WHERE day=?", (next_day,))
+
+    if kind == "custom" and label.strip():
+        c.execute(
+            "INSERT OR REPLACE INTO plan (day, kind, meal_id, label) VALUES (?,?,?,?)",
+            (day, "custom", None, label.strip()[:80]),
+        )
+    elif kind in ("meal", "leftover"):
+        c.execute(
+            "INSERT OR REPLACE INTO plan (day, kind, meal_id, label) VALUES (?,?,?,?)",
+            (day, kind, meal["id"], meal["name"]),
+        )
+        if kind == "meal" and meal["leftovers"]:
+            c.execute(
+                "INSERT OR REPLACE INTO plan (day, kind, meal_id, label) VALUES (?,?,?,?)",
+                (next_day, "leftover", meal["id"], meal["name"]),
+            )
+    else:
+        c.execute("DELETE FROM plan WHERE day=?", (day,))
+
+
+@app.post("/api/plan/bulk")
+def bulk_plan():
+    body = request.get_json(silent=True) or {}
+    if not isinstance(body, dict):
+        abort(400, "Invalid calendar update.")
+    days = body.get("days")
+    if not isinstance(days, list) or not days or len(days) > 62:
+        abort(400, "Choose between 1 and 62 calendar days to update.")
+    if any(not isinstance(day, str) for day in days):
+        abort(400, "Invalid date.")
+    days = sorted({parse_day(day).isoformat() for day in days})
+
+    kind = body.get("kind")
+    if kind not in ("meal", "leftover", "custom", "clear"):
+        abort(400, "Choose a plan option.")
+    c = db()
+    meal = None
+    if kind in ("meal", "leftover"):
+        meal = c.execute("SELECT * FROM meals WHERE id=?", (body.get("meal_id"),)).fetchone()
+        if not meal:
+            abort(400, "Unknown meal.")
+    label = body.get("label") or ""
+    if not isinstance(label, str):
+        abort(400, "Invalid note.")
+    if kind == "custom" and not label.strip():
+        abort(400, "Enter a note, or choose Nothing.")
+
+    for day in days:
+        apply_plan_day(c, day, kind, meal, label)
+    c.commit()
+    return jsonify(updated=len(days))
+
+
 @app.put("/api/plan/<day>")
 def put_day(day):
     d = parse_day(day)
     body = request.get_json(silent=True) or {}
     kind = body.get("kind")
     c = db()
-    nxt = (d + timedelta(1)).isoformat()
-
-    # Replacing a meal that reserved tomorrow as leftovers frees tomorrow again.
-    old = c.execute("SELECT kind, meal_id FROM plan WHERE day=?", (day,)).fetchone()
-    if old and old["kind"] == "meal":
-        n = c.execute("SELECT kind, meal_id FROM plan WHERE day=?", (nxt,)).fetchone()
-        if n and n["kind"] == "leftover" and n["meal_id"] == old["meal_id"]:
-            c.execute("DELETE FROM plan WHERE day=?", (nxt,))
-
-    if kind == "custom" and (body.get("label") or "").strip():
-        c.execute(
-            "INSERT OR REPLACE INTO plan (day, kind, meal_id, label) VALUES (?,?,?,?)",
-            (day, "custom", None, body["label"].strip()[:80]),
-        )
-    elif kind in ("meal", "leftover"):
-        m = c.execute("SELECT * FROM meals WHERE id=?", (body.get("meal_id"),)).fetchone()
-        if not m:
+    meal = None
+    if kind in ("meal", "leftover"):
+        meal = c.execute("SELECT * FROM meals WHERE id=?", (body.get("meal_id"),)).fetchone()
+        if not meal:
             abort(400, "Unknown meal.")
-        c.execute(
-            "INSERT OR REPLACE INTO plan (day, kind, meal_id, label) VALUES (?,?,?,?)",
-            (day, kind, m["id"], m["name"]),
-        )
-        if kind == "meal" and m["leftovers"]:
-            c.execute(
-                "INSERT OR REPLACE INTO plan (day, kind, meal_id, label) VALUES (?,?,?,?)",
-                (nxt, "leftover", m["id"], m["name"]),
-            )
-    else:  # empty the day
-        c.execute("DELETE FROM plan WHERE day=?", (day,))
+    apply_plan_day(c, day, kind, meal, body.get("label") or "")
     c.commit()
     return jsonify(ok=True)
 

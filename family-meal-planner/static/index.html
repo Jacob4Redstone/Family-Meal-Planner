@@ -123,6 +123,7 @@ fieldset{border:0;padding:0;margin:.6rem 0}
       <button class="btn primary" id="openGen">Plan meals…</button>
       <button class="btn" id="toggleSelect">Select days</button>
       <span class="hint" id="selectionCount" aria-live="polite" hidden></span>
+      <button class="btn primary" id="applySelected" hidden disabled>Apply to selected</button>
       <button class="btn danger" id="clearSelected" hidden disabled>Clear selected</button>
       <button class="btn danger" id="clearAll">Clear all</button>
       <button class="btn" onclick="window.print()">Print</button>
@@ -164,8 +165,9 @@ fieldset{border:0;padding:0;margin:.6rem 0}
 
 <dialog id="dlgDay">
   <h2 id="dayTitle"></h2>
-  <label class="f" for="dayType">Plan for this day</label>
+  <label class="f" for="dayType" id="dayTypeLabel">Plan for this day</label>
   <select id="dayType">
+    <option value="" disabled>Choose an option…</option>
     <option value="meal">A meal</option>
     <option value="leftover">Leftovers</option>
     <option value="custom">A note (for example, eating out)</option>
@@ -235,7 +237,7 @@ async function api(path,opt={}){
 let tTimer;function toast(msg){const t=$('#toast');t.textContent=msg;t.style.display='block';clearTimeout(tTimer);tTimer=setTimeout(()=>t.style.display='none',4500)}
 const guard=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}};
 
-let meals=[],cur=new Date(),weekStart=monday(new Date()),plan={},dayKey=null,editId=null,selectMode=false,selectedDays=new Set();
+let meals=[],cur=new Date(),weekStart=monday(new Date()),plan={},dayKey=null,editId=null,selectMode=false,bulkMode=false,selectedDays=new Set();
 cur=new Date(cur.getFullYear(),cur.getMonth(),1);
 
 /* ---------- tabs ---------- */
@@ -289,11 +291,13 @@ $('#cal').addEventListener('click',e=>{
 $('#cal').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.day[data-day]')){e.preventDefault();if(selectMode)toggleDaySelection(e.target.dataset.day);else openDay(e.target.dataset.day)}});
 function updateSelectionControls(){
   $('#toggleSelect').textContent=selectMode?'Cancel selection':'Select days';
+  $('#applySelected').hidden=!selectMode;
+  $('#applySelected').disabled=!selectedDays.size;
   $('#clearSelected').hidden=!selectMode;
   $('#clearSelected').disabled=!selectedDays.size;
   $('#selectionCount').hidden=!selectMode;
   $('#selectionCount').textContent=`${selectedDays.size} selected`;
-  $('#calendarHint').textContent=selectMode?'Choose calendar days to clear, then select “Clear selected”.':'Select a day to change it. Striped days are leftovers and add nothing to the shopping list.';
+  $('#calendarHint').textContent=selectMode?'Choose calendar days, then apply one plan option or clear them.':'Select a day to change it. Striped days are leftovers and add nothing to the shopping list.';
 }
 function toggleDaySelection(k){
   if(selectedDays.has(k))selectedDays.delete(k);else selectedDays.add(k);
@@ -328,7 +332,23 @@ function syncDayType(){
   $('#dayMealLabel').textContent=t==='leftover'?'Leftovers from':'Meal';
 }
 $('#dayType').onchange=syncDayType;
+function openBulkEditor(){
+  bulkMode=true;
+  $('#dayTitle').textContent=`Update ${selectedDays.size} selected day${selectedDays.size===1?'':'s'}`;
+  $('#dayTypeLabel').textContent='Apply to all selected days';
+  $('#dayType').value='';
+  $('#dayMeal').value='';$('#dayNote').value='';
+  $('#reroll').hidden=true;$('#saveDay').textContent='Apply';
+  syncDayType();$('#dlgDay').showModal();
+}
+$('#applySelected').onclick=openBulkEditor;
+$('#dlgDay').addEventListener('close',()=>{
+  bulkMode=false;
+  $('#dayTypeLabel').textContent='Plan for this day';
+  $('#reroll').hidden=false;$('#saveDay').textContent='Save';
+});
 function openDay(k){
+  bulkMode=false;
   dayKey=k;const e=plan[k];
   $('#dayTitle').textContent=parseD(k).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'});
   $('#dayType').value=e?e.kind:'meal';
@@ -337,12 +357,22 @@ function openDay(k){
   syncDayType();$('#dlgDay').showModal();
 }
 $('#saveDay').onclick=guard(async()=>{
-  const t=$('#dayType').value;let body={kind:'clear'};
+  const t=$('#dayType').value;
+  if(!t)throw new Error('Choose a plan option.');
+  let body={kind:'clear'};
   if(t==='custom')body={kind:'custom',label:$('#dayNote').value};
-  else if(t!=='clear'){
+  else if(t==='meal'||t==='leftover'){
     const name=$('#dayMeal').value.trim().toLowerCase(),m=meals.find(x=>x.name.toLowerCase()===name);
     if(!m)throw new Error('Pick a meal from the suggestions.');
     body={kind:t,meal_id:m.id};
+  }
+  if(bulkMode){
+    const days=[...selectedDays];
+    await api('/plan/bulk',{method:'POST',body:{...body,days}});
+    $('#dlgDay').close();selectMode=false;selectedDays.clear();updateSelectionControls();
+    await renderCalendar();
+    toast(`${t==='clear'?'Cleared':'Updated'} ${days.length} selected day${days.length===1?'':'s'}.`);
+    return;
   }
   await api('/plan/'+dayKey,{method:'PUT',body});
   $('#dlgDay').close();await renderCalendar();

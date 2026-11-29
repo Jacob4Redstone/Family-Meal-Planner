@@ -28,7 +28,7 @@ Data lives in the `mealplanner-data` volume (one SQLite file). Back up with `doc
 - Light variety rule: avoids the same category two days running when it can.
 - If you have too few meals to honour the 21 days, it reuses the one served longest ago and tells you.
 - "Pick another for me" re-rolls a single day. Edit any day by hand afterwards.
-- Clear selected days from the visible month, or clear the entire calendar before updating meals and planning again.
+- Select multiple days to apply the same meal, leftovers, note, or clear action to all of them. You can also clear the entire calendar before updating meals and planning again.
 - Shopping lists run Monday–Sunday. Same ingredients merge (case and simple plurals ignored). Optional amounts like `500 g beef` or `2 onions` are added up per unit.
 
 ## Adding 200 meals fast

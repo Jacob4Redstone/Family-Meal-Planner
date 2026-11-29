@@ -23,6 +23,7 @@ Data lives in the `mealplanner-data` volume (one SQLite file). Back up with `doc
 `proxmox/standalone-installer.sh` is a plain fallback with no menu and no dependency on the community-scripts engine.
 
 ## How planning works
+- The interface starts in Danish. Choose English or Danish in the header; the selection is saved in this browser.
 - The pool is every meal you have. A meal is never used twice within 21 days (`GAP_DAYS`), counting days before and after the range, so adjacent months stay consistent.
 - Leftovers = Yes reserves the next day as "Leftovers from …". That day adds nothing to the shopping list.
 - Light variety rule: avoids the same category two days running when it can.
@@ -45,7 +46,7 @@ Meals → Import. Paste blocks separated by blank lines:
     Cod
     Potatoes
 
-Export gives the same format back.
+Export gives the same format back. The import file format and its field labels remain in English, regardless of the interface language.
 
 ## Notes
 No login: keep it on your home network or put it behind a reverse proxy with auth.

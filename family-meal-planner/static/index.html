@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="da">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Meal planner</title>
+<title>Madplanlægger</title>
 <style>
 :root{--ink:#1d2b33;--muted:#62737c;--paper:#f7f8f5;--card:#fff;--line:#d3d9d2;--blue:#244f78;--on-blue:#fff;--stripe:#e9eee8;--today:#244f78;
 --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -12,6 +12,8 @@
 body{margin:0;font:16px/1.45 var(--sans);background:var(--paper);color:var(--ink)}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.5rem;padding:.6rem 1rem;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:5}
 header h1{font:700 1.2rem var(--serif);margin:0}
+.language-picker{display:flex;align-items:center;gap:.4rem;font-size:.9rem}
+.language-picker select{width:auto}
 nav{display:flex;gap:.25rem}
 nav button{font:inherit;background:none;border:0;border-bottom:3px solid transparent;padding:.45rem .8rem;color:var(--muted);cursor:pointer;min-height:44px}
 nav button[aria-current=page]{color:var(--ink);border-color:var(--blue);font-weight:600}
@@ -105,55 +107,62 @@ fieldset{border:0;padding:0;margin:.6rem 0}
 </head>
 <body>
 <header>
-  <h1>Meal planner</h1>
-  <nav aria-label="Sections">
-    <button data-tab="calendar" aria-current="page">Calendar</button>
-    <button data-tab="shopping">Shopping list</button>
-    <button data-tab="meals">Meals</button>
+  <h1 data-i18n="appTitle">Madplanlægger</h1>
+  <nav aria-label="Sektioner" data-i18n-aria-label="sections">
+    <button data-tab="calendar" aria-current="page" data-i18n="calendar">Kalender</button>
+    <button data-tab="shopping" data-i18n="shopping">Indkøbsliste</button>
+    <button data-tab="meals" data-i18n="meals">Måltider</button>
   </nav>
+  <div class="language-picker">
+    <label for="languageSelect" data-i18n="language">Sprog</label>
+    <select id="languageSelect" aria-label="Sprog" data-i18n-aria-label="language">
+      <option value="da">Dansk</option>
+      <option value="en">English</option>
+    </select>
+  </div>
 </header>
 <main>
   <section id="v-calendar" class="view active">
     <div class="toolbar">
-      <button class="btn" id="prevM" aria-label="Previous month">‹</button>
+      <button class="btn" id="prevM" aria-label="Forrige måned" data-i18n-aria-label="previousMonth">‹</button>
       <h2 class="title" id="monthTitle"></h2>
-      <button class="btn" id="nextM" aria-label="Next month">›</button>
+      <button class="btn" id="nextM" aria-label="Næste måned" data-i18n-aria-label="nextMonth">›</button>
       <span class="sp"></span>
-      <button class="btn" id="todayM">Today</button>
-      <button class="btn primary" id="openGen">Plan meals…</button>
-      <button class="btn" id="toggleSelect">Select days</button>
+      <button class="btn" id="todayM" data-i18n="today">I dag</button>
+      <button class="btn primary" id="openGen" data-i18n="planMeals">Planlæg måltider…</button>
+      <button class="btn" id="toggleSelect" data-i18n="selectDays">Vælg dage</button>
       <span class="hint" id="selectionCount" aria-live="polite" hidden></span>
-      <button class="btn primary" id="applySelected" hidden disabled>Apply to selected</button>
-      <button class="btn danger" id="clearSelected" hidden disabled>Clear selected</button>
-      <button class="btn danger" id="clearAll">Clear all</button>
-      <button class="btn" onclick="window.print()">Print</button>
+      <button class="btn primary" id="applySelected" hidden disabled data-i18n="applySelected">Anvend på valgte</button>
+      <button class="btn danger" id="clearSelected" hidden disabled data-i18n="clearSelected">Ryd valgte</button>
+      <button class="btn danger" id="clearAll" data-i18n="clearAll">Ryd hele kalenderen</button>
+      <button class="btn" onclick="window.print()" data-i18n="print">Udskriv</button>
     </div>
     <div class="cal">
-      <div class="dows"><div></div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
+      <div class="dows"><div></div><div data-i18n="mon">Man</div><div data-i18n="tue">Tir</div><div data-i18n="wed">Ons</div><div data-i18n="thu">Tor</div><div data-i18n="fri">Fre</div><div data-i18n="sat">Lør</div><div data-i18n="sun">Søn</div></div>
       <div id="cal"></div>
     </div>
-    <p class="legend" id="calendarHint">Select a day to change it. Striped days are leftovers and add nothing to the shopping list.</p>
+    <p class="legend" id="calendarHint">Vælg en dag for at ændre den. Stribede dage er rester og indgår ikke på indkøbslisten.</p>
   </section>
 
   <section id="v-shopping" class="view">
     <div class="toolbar">
-      <button class="btn" id="prevW" aria-label="Previous week">‹</button>
+      <button class="btn" id="prevW" aria-label="Forrige uge" data-i18n-aria-label="previousWeek">‹</button>
       <h2 class="title" id="weekTitle" style="font-size:1.5rem"></h2>
-      <button class="btn" id="nextW" aria-label="Next week">›</button>
+      <button class="btn" id="nextW" aria-label="Næste uge" data-i18n-aria-label="nextWeek">›</button>
       <span class="sp"></span>
-      <button class="btn" id="copyList">Copy</button>
-      <button class="btn" onclick="window.print()">Print</button>
+      <button class="btn" id="copyList" data-i18n="copy">Kopiér</button>
+      <button class="btn" onclick="window.print()" data-i18n="print">Udskriv</button>
     </div>
     <div id="shop"></div>
   </section>
 
   <section id="v-meals" class="view">
     <div class="toolbar">
-      <input id="q" type="search" placeholder="Search meals" aria-label="Search meals" style="flex:1;min-width:10rem;width:auto">
-      <select id="catFilter" aria-label="Filter by category" style="width:auto"></select>
-      <button class="btn primary" id="addMeal">Add meal</button>
-      <button class="btn" id="openImport">Import</button>
-      <a class="btn" href="/api/meals/export" download style="text-decoration:none;display:inline-flex;align-items:center">Export</a>
+      <input id="q" type="search" placeholder="Søg efter måltider" aria-label="Søg efter måltider" data-i18n-placeholder="searchMeals" data-i18n-aria-label="searchMeals" style="flex:1;min-width:10rem;width:auto">
+      <select id="catFilter" aria-label="Filtrér efter kategori" data-i18n-aria-label="filterCategory" style="width:auto"></select>
+      <button class="btn primary" id="addMeal" data-i18n="addMeal">Tilføj måltid</button>
+      <button class="btn" id="openImport" data-i18n="import">Importér</button>
+      <a class="btn" href="/api/meals/export" download style="text-decoration:none;display:inline-flex;align-items:center" data-i18n="export">Eksportér</a>
     </div>
     <p class="hint" id="mealCount"></p>
     <div id="mealList" class="mlist"></div>
@@ -165,53 +174,53 @@ fieldset{border:0;padding:0;margin:.6rem 0}
 
 <dialog id="dlgDay">
   <h2 id="dayTitle"></h2>
-  <label class="f" for="dayType" id="dayTypeLabel">Plan for this day</label>
+  <label class="f" for="dayType" id="dayTypeLabel">Plan for denne dag</label>
   <select id="dayType">
-    <option value="" disabled>Choose an option…</option>
-    <option value="meal">A meal</option>
-    <option value="leftover">Leftovers</option>
-    <option value="custom">A note (for example, eating out)</option>
-    <option value="clear">Nothing</option>
+    <option value="" disabled data-i18n="chooseOption">Vælg en mulighed…</option>
+    <option value="meal" data-i18n="mealType">Et måltid</option>
+    <option value="leftover" data-i18n="leftoverType">Rester</option>
+    <option value="custom" data-i18n="noteType">En note (f.eks. spisning ude)</option>
+    <option value="clear" data-i18n="nothing">Intet</option>
   </select>
-  <div id="rowMeal"><label class="f" for="dayMeal" id="dayMealLabel">Meal</label>
-    <input id="dayMeal" list="mealNames" autocomplete="off" placeholder="Start typing a meal name"></div>
-  <div id="rowNote"><label class="f" for="dayNote">Note</label><input id="dayNote" maxlength="80"></div>
+  <div id="rowMeal"><label class="f" for="dayMeal" id="dayMealLabel">Måltid</label>
+    <input id="dayMeal" list="mealNames" autocomplete="off" placeholder="Begynd at skrive et måltid" data-i18n-placeholder="mealPlaceholder"></div>
+  <div id="rowNote"><label class="f" for="dayNote" data-i18n="note">Note</label><input id="dayNote" maxlength="80"></div>
   <div class="actions">
-    <button class="btn" id="reroll">Pick another for me</button><span class="sp"></span>
-    <button class="btn" data-close>Cancel</button><button class="btn primary" id="saveDay">Save</button>
+    <button class="btn" id="reroll" data-i18n="reroll">Vælg et andet for mig</button><span class="sp"></span>
+    <button class="btn" data-close data-i18n="cancel">Annullér</button><button class="btn primary" id="saveDay">Gem</button>
   </div>
 </dialog>
 
 <dialog id="dlgGen">
-  <h2>Plan meals</h2>
-  <p class="hint">Meals come from your whole list. None repeats within 21 days, and a meal with leftovers fills the next day.</p>
-  <fieldset><legend class="f">Plan</legend>
-    <label class="check"><input type="radio" name="scope" value="month" checked> The month shown (<span id="genMonth"></span>)</label>
-    <label class="check"><input type="radio" name="scope" value="week"> One week</label>
+  <h2 data-i18n="planMeals">Planlæg måltider</h2>
+  <p class="hint" id="genHint" data-i18n="generationHint">Måltider vælges fra hele din liste. Det samme måltid gentages ikke inden for 21 dage, og et måltid med rester udfylder den næste dag.</p>
+  <fieldset><legend class="f" data-i18n="plan">Planlæg</legend>
+    <label class="check"><input type="radio" name="scope" value="month" checked> <span id="monthScopeLabel" data-i18n="monthShown">Den viste måned</span> (<span id="genMonth"></span>)</label>
+    <label class="check"><input type="radio" name="scope" value="week"> <span id="weekScopeLabel" data-i18n="oneWeek">En uge</span></label>
   </fieldset>
-  <div id="rowWeek" hidden><label class="f" for="genWeek">Week containing</label><input type="date" id="genWeek"></div>
-  <label class="f" for="genMode">Days that already have a plan</label>
-  <select id="genMode"><option value="fill">Keep them, fill the empty days</option><option value="replace">Replace them</option></select>
-  <div class="actions"><span class="sp"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="runGen">Plan meals</button></div>
+  <div id="rowWeek" hidden><label class="f" for="genWeek" data-i18n="weekContaining">Uge med datoen</label><input type="date" id="genWeek"></div>
+  <label class="f" for="genMode" data-i18n="alreadyPlanned">Dage, der allerede er planlagt</label>
+  <select id="genMode"><option value="fill" data-i18n="keepFill">Behold dem, udfyld tomme dage</option><option value="replace" data-i18n="replace">Erstat dem</option></select>
+  <div class="actions"><span class="sp"></span><button class="btn" data-close data-i18n="cancel">Annullér</button><button class="btn primary" id="runGen" data-i18n="runPlan">Planlæg måltider</button></div>
 </dialog>
 
 <dialog id="dlgMeal">
-  <h2 id="mealTitle">Meal</h2>
-  <label class="f" for="mName">Name</label><input id="mName" maxlength="120">
-  <label class="f" for="mCat">Category</label><input id="mCat" list="catNames" maxlength="60" placeholder="Pasta, Fish, Soup…">
-  <label class="check"><input type="checkbox" id="mLeft"> Makes leftovers for the next day</label>
-  <label class="f" for="mIng">Ingredients (one per line)</label>
-  <textarea id="mIng" placeholder="Minced beef&#10;Onion&#10;500 g tomato sauce"></textarea>
-  <p class="hint">Amounts are optional. Same ingredients across meals are merged, and amounts with the same unit are added up.</p>
-  <div class="actions"><button class="btn danger" id="delMeal">Delete</button><span class="sp"></span>
-    <button class="btn" data-close>Cancel</button><button class="btn primary" id="saveMeal">Save meal</button></div>
+  <h2 id="mealTitle">Måltid</h2>
+  <label class="f" for="mName" data-i18n="name">Navn</label><input id="mName" maxlength="120">
+  <label class="f" for="mCat" data-i18n="category">Kategori</label><input id="mCat" list="catNames" maxlength="60" placeholder="Pasta, fisk, suppe…" data-i18n-placeholder="categoryPlaceholder">
+  <label class="check"><input type="checkbox" id="mLeft"><span data-i18n="makesLeftovers">Giver rester til næste dag</span></label>
+  <label class="f" for="mIng" data-i18n="ingredients">Ingredienser (én pr. linje)</label>
+  <textarea id="mIng" placeholder="Hakket oksekød&#10;Løg&#10;500 g tomatsauce" data-i18n-placeholder="ingredientsPlaceholder"></textarea>
+  <p class="hint" data-i18n="ingredientHint">Mængder er valgfrie. Ens ingredienser samles, og mængder med samme enhed lægges sammen.</p>
+  <div class="actions"><button class="btn danger" id="delMeal">Slet</button><span class="sp"></span>
+    <button class="btn" data-close data-i18n="cancel">Annullér</button><button class="btn primary" id="saveMeal">Gem måltid</button></div>
 </dialog>
 
 <dialog id="dlgImport">
-  <h2>Import meals</h2>
-  <p class="hint">Paste meals separated by a blank line. Meals whose name already exists are skipped.</p>
-  <textarea id="impText" style="min-height:14rem" placeholder="Lasagne | Pasta | yes&#10;- Minced beef&#10;- Onion&#10;- Tomato sauce&#10;- Lasagne sheets&#10;&#10;Fish and chips&#10;Category: Fish&#10;Leftovers: No&#10;Ingredients:&#10;Cod&#10;Potatoes"></textarea>
-  <div class="actions"><span class="sp"></span><button class="btn" data-close>Cancel</button><button class="btn primary" id="runImport">Import</button></div>
+  <h2 data-i18n="importMeals">Importér måltider</h2>
+  <p class="hint" data-i18n="importHint">Indsæt måltider adskilt af en tom linje. Måltider med et eksisterende navn springes over.</p>
+  <textarea id="impText" style="min-height:14rem" placeholder="Lasagne | Pasta | yes&#10;- Hakket oksekød&#10;- Løg&#10;- Tomatsauce&#10;- Lasagneplader&#10;&#10;Fiskefrikadeller&#10;Category: Fisk&#10;Leftovers: No&#10;Ingredients:&#10;Fisk&#10;Kartofler" data-i18n-placeholder="importPlaceholder"></textarea>
+  <div class="actions"><span class="sp"></span><button class="btn" data-close data-i18n="cancel">Annullér</button>  <button class="btn primary" id="runImport" data-i18n="runImport">Importér</button></div>
 </dialog>
 
 <div id="toast" role="status"></div>
@@ -219,19 +228,164 @@ fieldset{border:0;padding:0;margin:.6rem 0}
 <script>
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const translations={
+  da:{
+    appTitle:'Madplanlægger',sections:'Sektioner',calendar:'Kalender',shopping:'Indkøbsliste',meals:'Måltider',language:'Sprog',
+    previousMonth:'Forrige måned',nextMonth:'Næste måned',previousWeek:'Forrige uge',nextWeek:'Næste uge',today:'I dag',
+    planMeals:'Planlæg måltider',selectDays:'Vælg dage',cancelSelection:'Annullér valg',applySelected:'Anvend på valgte',
+    clearSelected:'Ryd valgte',clearAll:'Ryd hele kalenderen',print:'Udskriv',copy:'Kopiér',
+    mon:'Man',tue:'Tir',wed:'Ons',thu:'Tor',fri:'Fre',sat:'Lør',sun:'Søn',
+    selectHint:'Vælg kalenderdage, og anvend derefter en planmulighed eller ryd dem.',
+    calendarHint:'Vælg en dag for at ændre den. Stribede dage er rester og indgår ikke på indkøbslisten.',
+    weekShoppingTitle:'Uge {week} · Indkøbsliste',leftoversFrom:'Rester fra {name}',
+    chooseOption:'Vælg en mulighed…',mealType:'Et måltid',leftoverType:'Rester',noteType:'En note (f.eks. spisning ude)',nothing:'Intet',
+    planForDay:'Plan for denne dag',applyToSelected:'Anvend på alle valgte dage',updateSelectedOne:'Opdatér 1 valgt dag',updateSelectedMany:'Opdatér {count} valgte dage',
+    meal:'Måltid',leftoverFromLabel:'Rester fra',note:'Note',mealPlaceholder:'Begynd at skrive et måltid',
+    reroll:'Vælg et andet for mig',cancel:'Annullér',save:'Gem',apply:'Anvend',editMeal:'Redigér måltid',
+    generationHint:'Måltider vælges fra hele din liste. Det samme måltid gentages ikke inden for 21 dage, og et måltid med rester udfylder den næste dag.',
+    plan:'Planlæg',monthShown:'Den viste måned',oneWeek:'En uge',weekContaining:'Uge med datoen',
+    alreadyPlanned:'Dage, der allerede er planlagt',keepFill:'Behold dem, udfyld tomme dage',replace:'Erstat dem',
+    runPlan:'Planlæg måltider',name:'Navn',category:'Kategori',categoryPlaceholder:'Pasta, fisk, suppe…',
+    makesLeftovers:'Giver rester til næste dag',ingredients:'Ingredienser (én pr. linje)',
+    ingredientsPlaceholder:'Hakket oksekød\nLøg\n500 g tomatsauce',
+    ingredientHint:'Mængder er valgfrie. Ens ingredienser samles, og mængder med samme enhed lægges sammen.',
+    delete:'Slet',saveMeal:'Gem måltid',importMeals:'Importér måltider',
+    importHint:'Indsæt måltider adskilt af en tom linje. Måltider med et eksisterende navn springes over. Feltnavnene i importformatet er på engelsk.',
+    importPlaceholder:'Lasagne | Pasta | yes\n- Hakket oksekød\n- Løg\n- Tomatsauce\n- Lasagneplader\n\nFiskefrikadeller\nCategory: Fisk\nLeftovers: No\nIngredients:\nFisk\nKartofler',
+    runImport:'Importér',searchMeals:'Søg efter måltider',filterCategory:'Filtrér efter kategori',allCategories:'Alle kategorier',
+    addMeal:'Tilføj måltid',import:'Importér',export:'Eksportér',
+    selectedCountOne:'1 valgt',selectedCountMany:'{count} valgte',
+    clearSelectedConfirmOne:'Ryd den valgte kalenderdag?',clearSelectedConfirmMany:'Ryd de {count} valgte kalenderdage?',
+    clearAllConfirm:'Ryd alle planlagte dage i kalenderen? Dette kan ikke fortrydes.',
+    clearedCountOne:'Ryddede 1 planlagt dag.',clearedCountMany:'Ryddede {count} planlagte dage.',alreadyEmpty:'Kalenderen er allerede tom.',
+    updatedCountOne:'Opdaterede 1 valgt dag.',updatedCountMany:'Opdaterede {count} valgte dage.',mealRequired:'Et måltid skal have et navn.',
+    pickMeal:'Vælg et måltid fra forslagene.',choosePlanOption:'Vælg en planmulighed.',
+    chooseWeek:'Vælg en dato i ugen.',plannedCountOne:'Planlagde 1 dag.',plannedCountMany:'Planlagde {count} dage.',
+    repeatedMealsOne:'1 måltid måtte gentages inden for 21 dage. Tilføj flere måltider for at undgå dette.',
+    repeatedMealsMany:'{count} måltider måtte gentages inden for 21 dage. Tilføj flere måltider for at undgå dette.',
+    everyDayPlanned:'Alle dage i perioden er allerede planlagt.',
+    noShoppingMeals:'Der er ingen planlagte måltider i denne uge, så der er intet at købe. Planlæg måltider i kalenderen.',
+    shoppingFor:'Indkøb til: {meals}.',leftoverNoShopping:'Dage med rester tilføjer ikke noget.',
+    listEmpty:'Listen er tom.',listCopied:'Listen er kopieret.',
+    copyUnavailable:'Kopiering er ikke tilgængelig her. Brug Udskriv i stedet.',
+    mealCount:'{shown} af {total} måltider',leftoversShort:'rester',
+    ingredientCountOne:'{count} ingrediens',ingredientCountMany:'{count} ingredienser',
+    noMatches:'Ingen måltider matcher søgningen.',noMeals:'Ingen måltider endnu. Tilføj et, eller importér en liste.',
+    deleteMealConfirm:'Slet dette måltid? Dage, der allerede er planlagt med det, beholder navnet.',
+    importAddedOne:'Tilføjede 1 måltid.',importAddedMany:'Tilføjede {count} måltider.',
+    importSkippedOne:'Sprang 1 måltid over, fordi det allerede findes.',importSkippedMany:'Sprang {count} måltider over, fordi de allerede findes.',
+    languageSaveFailed:'Sprogvalget kunne ikke gemmes.',
+    duplicateMeal:'Et måltid med dette navn findes allerede.',invalidDate:'Ugyldig dato.',
+    chooseClearMode:'Vælg enten alle planlagte dage eller bestemte dage, der skal ryddes.',
+    chooseClearRange:'Vælg mellem 1 og 62 kalenderdage, der skal ryddes.',
+    invalidCalendarUpdate:'Ugyldig kalenderopdatering.',chooseUpdateRange:'Vælg mellem 1 og 62 kalenderdage, der skal opdateres.',
+    unknownMeal:'Ukendt måltid.',invalidNote:'Ugyldig note.',noteRequired:'Skriv en note, eller vælg Intet.',
+    addMealsFirst:'Tilføj nogle måltider først.',planRange:'Vælg en periode på højst to måneder.',
+    somethingWrong:'Der opstod en fejl.'
+  },
+  en:{
+    appTitle:'Meal planner',sections:'Sections',calendar:'Calendar',shopping:'Shopping list',meals:'Meals',language:'Language',
+    previousMonth:'Previous month',nextMonth:'Next month',previousWeek:'Previous week',nextWeek:'Next week',today:'Today',
+    planMeals:'Plan meals',selectDays:'Select days',cancelSelection:'Cancel selection',applySelected:'Apply to selected',
+    clearSelected:'Clear selected',clearAll:'Clear all',print:'Print',copy:'Copy',
+    mon:'Mon',tue:'Tue',wed:'Wed',thu:'Thu',fri:'Fri',sat:'Sat',sun:'Sun',
+    selectHint:'Choose calendar days, then apply a plan option or clear them.',
+    calendarHint:'Select a day to change it. Striped days are leftovers and add nothing to the shopping list.',
+    weekShoppingTitle:'Week {week} · Shopping list',leftoversFrom:'Leftovers from {name}',
+    chooseOption:'Choose an option…',mealType:'A meal',leftoverType:'Leftovers',noteType:'A note (for example, eating out)',nothing:'Nothing',
+    planForDay:'Plan for this day',applyToSelected:'Apply to all selected days',updateSelectedOne:'Update 1 selected day',updateSelectedMany:'Update {count} selected days',
+    meal:'Meal',leftoverFromLabel:'Leftovers from',note:'Note',mealPlaceholder:'Start typing a meal name',
+    reroll:'Pick another for me',cancel:'Cancel',save:'Save',apply:'Apply',editMeal:'Edit meal',
+    generationHint:'Meals come from your whole list. None repeats within 21 days, and a meal with leftovers fills the next day.',
+    plan:'Plan',monthShown:'The month shown',oneWeek:'One week',weekContaining:'Week containing',
+    alreadyPlanned:'Days that already have a plan',keepFill:'Keep them, fill the empty days',replace:'Replace them',
+    runPlan:'Plan meals',name:'Name',category:'Category',categoryPlaceholder:'Pasta, Fish, Soup…',
+    makesLeftovers:'Makes leftovers for the next day',ingredients:'Ingredients (one per line)',
+    ingredientsPlaceholder:'Minced beef\nOnion\n500 g tomato sauce',
+    ingredientHint:'Amounts are optional. Same ingredients across meals are merged, and amounts with the same unit are added up.',
+    delete:'Delete',saveMeal:'Save meal',importMeals:'Import meals',
+    importHint:'Paste meals separated by a blank line. Meals whose name already exists are skipped.',
+    importPlaceholder:'Lasagne | Pasta | yes\n- Minced beef\n- Onion\n- Tomato sauce\n- Lasagne sheets\n\nFish and chips\nCategory: Fish\nLeftovers: No\nIngredients:\nCod\nPotatoes',
+    runImport:'Import',searchMeals:'Search meals',filterCategory:'Filter by category',allCategories:'All categories',
+    addMeal:'Add meal',import:'Import',export:'Export',
+    selectedCountOne:'1 selected',selectedCountMany:'{count} selected',
+    clearSelectedConfirmOne:'Clear the selected calendar day?',clearSelectedConfirmMany:'Clear the {count} selected calendar days?',
+    clearAllConfirm:'Clear every planned day from the calendar? This cannot be undone.',
+    clearedCountOne:'Cleared 1 planned day.',clearedCountMany:'Cleared {count} planned days.',alreadyEmpty:'The calendar was already empty.',
+    updatedCountOne:'Updated 1 selected day.',updatedCountMany:'Updated {count} selected days.',mealRequired:'A meal needs a name.',
+    pickMeal:'Pick a meal from the suggestions.',choosePlanOption:'Choose a plan option.',
+    chooseWeek:'Choose a date in the week.',plannedCountOne:'Planned 1 day.',plannedCountMany:'Planned {count} days.',
+    repeatedMealsOne:'1 meal had to repeat within 21 days. Add more meals to avoid this.',
+    repeatedMealsMany:'{count} meals had to repeat within 21 days. Add more meals to avoid this.',
+    everyDayPlanned:'Every day in that range already has a plan.',
+    noShoppingMeals:'No meals are planned for this week, so there is nothing to buy yet. Plan meals from the Calendar.',
+    shoppingFor:'For: {meals}.',leftoverNoShopping:'Leftover days add nothing.',
+    listEmpty:'The list is empty.',listCopied:'List copied.',
+    copyUnavailable:'Copy is not available here. Use Print instead.',
+    mealCount:'{shown} of {total} meals',leftoversShort:'leftovers',
+    ingredientCountOne:'{count} ingredient',ingredientCountMany:'{count} ingredients',
+    noMatches:'No meals match.',noMeals:'No meals yet. Add one, or import a list.',
+    deleteMealConfirm:'Delete this meal? Days already planned with it keep its name.',
+    importAddedOne:'Added 1 meal.',importAddedMany:'Added {count} meals.',
+    importSkippedOne:'Skipped 1 meal that already exists.',importSkippedMany:'Skipped {count} meals that already exist.',
+    languageSaveFailed:'Could not save the language preference.',
+    duplicateMeal:'A meal with this name already exists.',invalidDate:'Invalid date.',
+    chooseClearMode:'Choose either all planned days or specific days to clear.',
+    chooseClearRange:'Choose between 1 and 62 calendar days to clear.',
+    invalidCalendarUpdate:'Invalid calendar update.',chooseUpdateRange:'Choose between 1 and 62 calendar days to update.',
+    unknownMeal:'Unknown meal.',invalidNote:'Invalid note.',noteRequired:'Enter a note, or choose Nothing.',
+    addMealsFirst:'Add some meals first.',planRange:'Choose a range of up to two months.',
+    somethingWrong:'Something went wrong.'
+  }
+};
+function savedLanguage(){
+  try{return localStorage.getItem('mealplanner-language')==='en'?'en':'da'}catch{return 'da'}
+}
+let language=savedLanguage();
+const locale=()=>language==='da'?'da-DK':'en-US';
+const t=(key,values={})=>Object.entries(values).reduce((text,[name,value])=>text.replaceAll(`{${name}}`,value),translations[language][key]||translations.en[key]||key);
+const apiErrorKeys={
+  'A meal needs a name.':'mealRequired',
+  'A meal with this name already exists.':'duplicateMeal',
+  'Invalid date.':'invalidDate',
+  'Choose either all planned days or specific days to clear.':'chooseClearMode',
+  'Choose between 1 and 62 calendar days to clear.':'chooseClearRange',
+  'Invalid calendar update.':'invalidCalendarUpdate',
+  'Choose between 1 and 62 calendar days to update.':'chooseUpdateRange',
+  'Choose a plan option.':'choosePlanOption',
+  'Unknown meal.':'unknownMeal',
+  'Invalid note.':'invalidNote',
+  'Enter a note, or choose Nothing.':'noteRequired',
+  'Add some meals first.':'addMealsFirst',
+  'Choose a range of up to two months.':'planRange'
+};
+function applyStaticLanguage(){
+  document.documentElement.lang=language;
+  document.title=t('appTitle');
+  $$('[data-i18n]').forEach(el=>{el.textContent=t(el.dataset.i18n)});
+  $$('[data-i18n-placeholder]').forEach(el=>{el.setAttribute('placeholder',t(el.dataset.i18nPlaceholder))});
+  $$('[data-i18n-aria-label]').forEach(el=>{el.setAttribute('aria-label',t(el.dataset.i18nAriaLabel))});
+  $$('[data-i18n-title]').forEach(el=>{el.setAttribute('title',t(el.dataset.i18nTitle))});
+  $('#languageSelect').value=language;
+}
 const pad=n=>String(n).padStart(2,'0');
 const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const parseD=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const addDays=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
 const monday=d=>addDays(d,-((d.getDay()+6)%7));
-const short=d=>d.toLocaleDateString(undefined,{day:'numeric',month:'short'});
+const short=d=>d.toLocaleDateString(locale(),{day:'numeric',month:'short'});
 function isoWeek(d){const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));t.setUTCDate(t.getUTCDate()+4-(t.getUTCDay()||7));return Math.ceil(((t-Date.UTC(t.getUTCFullYear(),0,1))/864e5+1)/7)}
 async function api(path,opt={}){
-  const o={headers:{'Content-Type':'application/json'},...opt};
+  const o={...opt,headers:{'Content-Type':'application/json',...(opt.headers||{})}};
   if(o.body&&typeof o.body!=='string')o.body=JSON.stringify(o.body);
   const r=await fetch('/api'+path,o);
   const data=(r.headers.get('content-type')||'').includes('json')?await r.json():await r.text();
-  if(!r.ok)throw new Error(data.error||'Something went wrong.');
+  if(!r.ok){
+    const message=data.error;
+    throw new Error(language==='da'
+      ?(apiErrorKeys[message]?t(apiErrorKeys[message]):message||t('somethingWrong'))
+      :message||t('somethingWrong'));
+  }
   return data;
 }
 let tTimer;function toast(msg){const t=$('#toast');t.textContent=msg;t.style.display='block';clearTimeout(tTimer);tTimer=setTimeout(()=>t.style.display='none',4500)}
@@ -256,29 +410,29 @@ async function loadMeals(){
   const cats=[...new Set(meals.map(m=>m.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
   $('#catNames').innerHTML=cats.map(c=>`<option value="${esc(c)}">`).join('');
   const sel=$('#catFilter'),v=sel.value;
-  sel.innerHTML='<option value="">All categories</option>'+cats.map(c=>`<option>${esc(c)}</option>`).join('');
+  sel.innerHTML=`<option value="">${esc(t('allCategories'))}</option>`+cats.map(c=>`<option>${esc(c)}</option>`).join('');
   sel.value=cats.includes(v)?v:'';
 }
 
 /* ---------- calendar ---------- */
 async function renderCalendar(){
   const y=cur.getFullYear(),m=cur.getMonth();
-  $('#monthTitle').textContent=cur.toLocaleDateString(undefined,{month:'long',year:'numeric'});
+  $('#monthTitle').textContent=cur.toLocaleDateString(locale(),{month:'long',year:'numeric'});
   const start=monday(new Date(y,m,1)),end=addDays(monday(new Date(y,m+1,0)),6);
   const rows=await api(`/plan?start=${iso(start)}&end=${iso(end)}`);
   plan=Object.fromEntries(rows.map(r=>[r.day,r]));
   const today=iso(new Date());let h='';
   for(let w=start;w<=end;w=addDays(w,7)){
     const wn=isoWeek(w);
-    h+=`<div class="week"><button class="wk" data-week="${iso(w)}" title="Shopping list for week ${wn}"><span class="s">W${wn}</span><span class="l">Week ${wn} · Shopping list</span></button>`;
+    h+=`<div class="week"><button class="wk" data-week="${iso(w)}" title="${esc(t('weekShoppingTitle',{week:wn}))}"><span class="s">${language==='da'?'U':'W'}${wn}</span><span class="l">${esc(t('weekShoppingTitle',{week:wn}))}</span></button>`;
     for(let i=0;i<7;i++){
       const d=addDays(w,i),k=iso(d);
       if(d.getMonth()!==m){h+='<div class="day out"></div>';continue}
       const e=plan[k];let body='';
-      if(e)body=e.kind==='leftover'?`<div class="meal">Leftovers from ${esc(e.name)}</div>`
+      if(e)body=e.kind==='leftover'?`<div class="meal">${esc(t('leftoversFrom',{name:e.name}))}</div>`
         :`<div class="meal">${esc(e.name)}</div>${e.category?`<div class="cat">${esc(e.category)}</div>`:''}`;
-      const selected=selectedDays.has(k),dayLabel=esc(d.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'}));
-      h+=`<div class="day ${e?e.kind:'empty'}${k===today?' today':''}${selectMode?' selectable':''}${selected?' selected':''}" data-day="${k}" tabindex="0" role="${selectMode?'checkbox':'button'}"${selectMode?` aria-checked="${selected}"`:''} aria-label="${dayLabel}"><div class="dn"><span class="dow">${d.toLocaleDateString(undefined,{weekday:'short'})}</span><span>${d.getDate()}</span></div><div>${body}</div></div>`;
+      const selected=selectedDays.has(k),dayLabel=esc(d.toLocaleDateString(locale(),{weekday:'long',day:'numeric',month:'long'}));
+      h+=`<div class="day ${e?e.kind:'empty'}${k===today?' today':''}${selectMode?' selectable':''}${selected?' selected':''}" data-day="${k}" tabindex="0" role="${selectMode?'checkbox':'button'}"${selectMode?` aria-checked="${selected}"`:''} aria-label="${dayLabel}"><div class="dn"><span class="dow">${d.toLocaleDateString(locale(),{weekday:'short'})}</span><span>${d.getDate()}</span></div><div>${body}</div></div>`;
     }
     h+='</div>';
   }
@@ -290,14 +444,14 @@ $('#cal').addEventListener('click',e=>{
 });
 $('#cal').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.day[data-day]')){e.preventDefault();if(selectMode)toggleDaySelection(e.target.dataset.day);else openDay(e.target.dataset.day)}});
 function updateSelectionControls(){
-  $('#toggleSelect').textContent=selectMode?'Cancel selection':'Select days';
+  $('#toggleSelect').textContent=t(selectMode?'cancelSelection':'selectDays');
   $('#applySelected').hidden=!selectMode;
   $('#applySelected').disabled=!selectedDays.size;
   $('#clearSelected').hidden=!selectMode;
   $('#clearSelected').disabled=!selectedDays.size;
   $('#selectionCount').hidden=!selectMode;
-  $('#selectionCount').textContent=`${selectedDays.size} selected`;
-  $('#calendarHint').textContent=selectMode?'Choose calendar days, then apply one plan option or clear them.':'Select a day to change it. Striped days are leftovers and add nothing to the shopping list.';
+  $('#selectionCount').textContent=t(selectedDays.size===1?'selectedCountOne':'selectedCountMany',{count:selectedDays.size});
+  $('#calendarHint').textContent=t(selectMode?'selectHint':'calendarHint');
 }
 function toggleDaySelection(k){
   if(selectedDays.has(k))selectedDays.delete(k);else selectedDays.add(k);
@@ -309,16 +463,16 @@ $('#toggleSelect').onclick=guard(async()=>{
 $('#clearSelected').onclick=guard(async()=>{
   if(!selectedDays.size)return;
   const days=[...selectedDays];
-  if(!confirm(`Clear ${days.length} selected calendar day${days.length===1?'':'s'}?`))return;
+  if(!confirm(t(days.length===1?'clearSelectedConfirmOne':'clearSelectedConfirmMany',{count:days.length})))return;
   const result=await api('/plan/clear',{method:'POST',body:{days}});
   selectMode=false;selectedDays.clear();updateSelectionControls();await renderCalendar();
-  toast(`Cleared ${result.cleared} planned day${result.cleared===1?'':'s'}.`);
+  toast(t(result.cleared===1?'clearedCountOne':'clearedCountMany',{count:result.cleared}));
 });
 $('#clearAll').onclick=guard(async()=>{
-  if(!confirm('Clear every planned day from the calendar? This cannot be undone.'))return;
+  if(!confirm(t('clearAllConfirm')))return;
   const result=await api('/plan/clear',{method:'POST',body:{all:true}});
   selectMode=false;selectedDays.clear();updateSelectionControls();await renderCalendar();
-  toast(result.cleared?`Cleared ${result.cleared} planned day${result.cleared===1?'':'s'}.`:'The calendar was already empty.');
+  toast(result.cleared?t(result.cleared===1?'clearedCountOne':'clearedCountMany',{count:result.cleared}):t('alreadyEmpty'));
 });
 $('#prevM').onclick=guard(()=>{selectedDays.clear();updateSelectionControls();cur=new Date(cur.getFullYear(),cur.getMonth()-1,1);return renderCalendar()});
 $('#nextM').onclick=guard(()=>{selectedDays.clear();updateSelectionControls();cur=new Date(cur.getFullYear(),cur.getMonth()+1,1);return renderCalendar()});
@@ -329,28 +483,30 @@ function syncDayType(){
   const t=$('#dayType').value;
   $('#rowMeal').hidden=!(t==='meal'||t==='leftover');
   $('#rowNote').hidden=t!=='custom';
-  $('#dayMealLabel').textContent=t==='leftover'?'Leftovers from':'Meal';
+  $('#dayMealLabel').textContent=t==='leftover'?translations[language].leftoverFromLabel:translations[language].meal;
 }
 $('#dayType').onchange=syncDayType;
 function openBulkEditor(){
   bulkMode=true;
-  $('#dayTitle').textContent=`Update ${selectedDays.size} selected day${selectedDays.size===1?'':'s'}`;
-  $('#dayTypeLabel').textContent='Apply to all selected days';
+  $('#dayTitle').textContent=t(selectedDays.size===1?'updateSelectedOne':'updateSelectedMany',{count:selectedDays.size});
+  $('#dayTypeLabel').textContent=t('applyToSelected');
   $('#dayType').value='';
   $('#dayMeal').value='';$('#dayNote').value='';
-  $('#reroll').hidden=true;$('#saveDay').textContent='Apply';
+  $('#reroll').hidden=true;$('#saveDay').textContent=t('apply');
   syncDayType();$('#dlgDay').showModal();
 }
 $('#applySelected').onclick=openBulkEditor;
 $('#dlgDay').addEventListener('close',()=>{
   bulkMode=false;
-  $('#dayTypeLabel').textContent='Plan for this day';
-  $('#reroll').hidden=false;$('#saveDay').textContent='Save';
+  $('#dayTypeLabel').textContent=t('planForDay');
+  $('#reroll').hidden=false;$('#saveDay').textContent=t('save');
 });
 function openDay(k){
   bulkMode=false;
   dayKey=k;const e=plan[k];
-  $('#dayTitle').textContent=parseD(k).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'});
+  $('#dayTitle').textContent=parseD(k).toLocaleDateString(locale(),{weekday:'long',day:'numeric',month:'long'});
+  $('#dayTypeLabel').textContent=t('planForDay');
+  $('#reroll').textContent=t('reroll');$('#saveDay').textContent=t('save');
   $('#dayType').value=e?e.kind:'meal';
   $('#dayMeal').value=e&&e.kind!=='custom'?e.name:'';
   $('#dayNote').value=e&&e.kind==='custom'?e.name:'';
@@ -358,12 +514,12 @@ function openDay(k){
 }
 $('#saveDay').onclick=guard(async()=>{
   const t=$('#dayType').value;
-  if(!t)throw new Error('Choose a plan option.');
+  if(!t)throw new Error(translations[language].choosePlanOption);
   let body={kind:'clear'};
   if(t==='custom')body={kind:'custom',label:$('#dayNote').value};
   else if(t==='meal'||t==='leftover'){
     const name=$('#dayMeal').value.trim().toLowerCase(),m=meals.find(x=>x.name.toLowerCase()===name);
-    if(!m)throw new Error('Pick a meal from the suggestions.');
+    if(!m)throw new Error(translations[language].pickMeal);
     body={kind:t,meal_id:m.id};
   }
   if(bulkMode){
@@ -371,7 +527,10 @@ $('#saveDay').onclick=guard(async()=>{
     await api('/plan/bulk',{method:'POST',body:{...body,days}});
     $('#dlgDay').close();selectMode=false;selectedDays.clear();updateSelectionControls();
     await renderCalendar();
-    toast(`${t==='clear'?'Cleared':'Updated'} ${days.length} selected day${days.length===1?'':'s'}.`);
+    const messageKey=t==='clear'
+      ?(days.length===1?'clearedCountOne':'clearedCountMany')
+      :(days.length===1?'updatedCountOne':'updatedCountMany');
+    toast(translations[language][messageKey].replace('{count}',days.length));
     return;
   }
   await api('/plan/'+dayKey,{method:'PUT',body});
@@ -384,7 +543,7 @@ $('#reroll').onclick=guard(async()=>{
 
 /* ---------- generate ---------- */
 $('#openGen').onclick=()=>{
-  $('#genMonth').textContent=cur.toLocaleDateString(undefined,{month:'long',year:'numeric'});
+  $('#genMonth').textContent=cur.toLocaleDateString(locale(),{month:'long',year:'numeric'});
   $('#genWeek').value=iso(new Date());
   $('#dlgGen').showModal();
 };
@@ -392,26 +551,26 @@ $$('[name=scope]').forEach(r=>r.onchange=()=>$('#rowWeek').hidden=$('[name=scope
 $('#runGen').onclick=guard(async()=>{
   let s,e;
   if($('[name=scope]:checked').value==='month'){s=new Date(cur.getFullYear(),cur.getMonth(),1);e=new Date(cur.getFullYear(),cur.getMonth()+1,0)}
-  else{if(!$('#genWeek').value)throw new Error('Choose a date in the week.');s=monday(parseD($('#genWeek').value));e=addDays(s,6)}
+  else{if(!$('#genWeek').value)throw new Error(translations[language].chooseWeek);s=monday(parseD($('#genWeek').value));e=addDays(s,6)}
   const r=await api('/generate',{method:'POST',body:{start:iso(s),end:iso(e),replace:$('#genMode').value==='replace'}});
   $('#dlgGen').close();
   if(s.getFullYear()!==cur.getFullYear()||s.getMonth()!==cur.getMonth()){cur=new Date(s.getFullYear(),s.getMonth(),1)}
   await renderCalendar();
-  toast(r.planned?`Planned ${r.planned} day${r.planned===1?'':'s'}.`+(r.reused?` ${r.reused} meal${r.reused===1?'':'s'} had to repeat within 21 days. Add more meals to avoid this.`:''):'Every day in that range already has a plan.');
+  toast(r.planned?t(r.planned===1?'plannedCountOne':'plannedCountMany',{count:r.planned})+(r.reused?' '+t(r.reused===1?'repeatedMealsOne':'repeatedMealsMany',{count:r.reused}):''):t('everyDayPlanned'));
 });
 
 /* ---------- shopping ---------- */
 let shopData=null;
 async function renderShopping(){
   const ws=iso(weekStart),we=addDays(weekStart,6);
-  $('#weekTitle').textContent=`${short(weekStart)} – ${short(we)} · Week ${isoWeek(weekStart)}`;
+  $('#weekTitle').textContent=`${short(weekStart)} – ${short(we)} · ${language==='da'?'Uge':'Week'} ${isoWeek(weekStart)}`;
   shopData=await api('/shopping?week='+ws);
   let saved={};try{saved=JSON.parse(localStorage.getItem('chk:'+ws)||'{}')}catch{}
   if(!shopData.items.length){
-    $('#shop').innerHTML='<p class="empty-note">No meals are planned for this week, so there is nothing to buy yet. Plan meals from the Calendar.</p>';return;
+    $('#shop').innerHTML=`<p class="empty-note">${esc(t('noShoppingMeals'))}</p>`;return;
   }
   $('#shop').innerHTML=`<ul class="list">${shopData.items.map(i=>`<li><label><input type="checkbox" data-k="${esc(i.key)}"${saved[i.key]?' checked':''}><span class="n">${esc(i.name)}</span><span class="a">${esc(i.amount)}</span></label></li>`).join('')}</ul>
-  <p class="based">For: ${shopData.meals.map(esc).join(', ')}. Leftover days add nothing.</p>`;
+  <p class="based">${esc(t('shoppingFor',{meals:shopData.meals.join(', ')}))} ${esc(t('leftoverNoShopping'))}</p>`;
 }
 $('#shop').addEventListener('change',e=>{
   const ws=iso(weekStart);let s={};try{s=JSON.parse(localStorage.getItem('chk:'+ws)||'{}')}catch{}
@@ -420,27 +579,27 @@ $('#shop').addEventListener('change',e=>{
 $('#prevW').onclick=guard(()=>{weekStart=addDays(weekStart,-7);return renderShopping()});
 $('#nextW').onclick=guard(()=>{weekStart=addDays(weekStart,7);return renderShopping()});
 $('#copyList').onclick=guard(async()=>{
-  if(!shopData||!shopData.items.length)throw new Error('The list is empty.');
+  if(!shopData||!shopData.items.length)throw new Error(translations[language].listEmpty);
   const txt=shopData.items.map(i=>`- ${i.name}${i.amount?' ('+i.amount+')':''}`).join('\n');
-  try{await navigator.clipboard.writeText(txt);toast('List copied.')}catch{toast('Copy is not available here. Use Print instead.')}
+  try{await navigator.clipboard.writeText(txt);toast(t('listCopied'))}catch{toast(t('copyUnavailable'))}
 });
 
 /* ---------- meals ---------- */
 function renderMeals(){
   const q=$('#q').value.trim().toLowerCase(),c=$('#catFilter').value;
   const list=meals.filter(m=>(!c||m.category===c)&&(!q||m.name.toLowerCase().includes(q)));
-  $('#mealCount').textContent=`${list.length} of ${meals.length} meals`;
-  $('#mealList').innerHTML=list.length?list.map(m=>`<button class="mrow" data-id="${m.id}"><span class="n">${esc(m.name)}</span><span class="m">${esc(m.category)}${m.leftovers?' · leftovers':''} · ${m.ingredients.length} ingredient${m.ingredients.length===1?'':'s'}</span></button>`).join('')
-    :`<p class="empty-note" style="padding:1rem">${meals.length?'No meals match.':'No meals yet. Add one, or import a list.'}</p>`;
+  $('#mealCount').textContent=t('mealCount',{shown:list.length,total:meals.length});
+  $('#mealList').innerHTML=list.length?list.map(m=>`<button class="mrow" data-id="${m.id}"><span class="n">${esc(m.name)}</span><span class="m">${esc(m.category)}${m.leftovers?' · '+esc(t('leftoversShort')):''} · ${esc(t(m.ingredients.length===1?'ingredientCountOne':'ingredientCountMany',{count:m.ingredients.length}))}</span></button>`).join('')
+    :`<p class="empty-note" style="padding:1rem">${esc(t(meals.length?'noMatches':'noMeals'))}</p>`;
 }
 $('#q').oninput=renderMeals;$('#catFilter').onchange=renderMeals;
 $('#mealList').addEventListener('click',e=>{const b=e.target.closest('.mrow');if(b)openMeal(meals.find(m=>m.id==b.dataset.id))});
 function openMeal(m){
   editId=m?m.id:null;
-  $('#mealTitle').textContent=m?'Edit meal':'Add meal';
+  $('#mealTitle').textContent=m?t('editMeal'):t('addMeal');
   $('#mName').value=m?m.name:'';$('#mCat').value=m?m.category:'';
   $('#mLeft').checked=!!(m&&m.leftovers);$('#mIng').value=m?m.ingredients.join('\n'):'';
-  $('#delMeal').hidden=!m;$('#dlgMeal').showModal();
+  $('#delMeal').hidden=!m;$('#delMeal').textContent=t('delete');$('#saveMeal').textContent=t('saveMeal');$('#dlgMeal').showModal();
 }
 $('#addMeal').onclick=()=>openMeal(null);
 $('#saveMeal').onclick=guard(async()=>{
@@ -449,7 +608,7 @@ $('#saveMeal').onclick=guard(async()=>{
   $('#dlgMeal').close();await loadMeals();renderMeals();
 });
 $('#delMeal').onclick=guard(async()=>{
-  if(!confirm('Delete this meal? Days already planned with it keep its name.'))return;
+  if(!confirm(t('deleteMealConfirm')))return;
   await api('/meals/'+editId,{method:'DELETE'});
   $('#dlgMeal').close();await loadMeals();renderMeals();
 });
@@ -457,9 +616,23 @@ $('#openImport').onclick=()=>{$('#impText').value='';$('#dlgImport').showModal()
 $('#runImport').onclick=guard(async()=>{
   const r=await api('/meals/import',{method:'POST',headers:{'Content-Type':'text/plain'},body:$('#impText').value});
   $('#dlgImport').close();await loadMeals();renderMeals();
-  toast(`Added ${r.added} meal${r.added===1?'':'s'}`+(r.skipped?`, skipped ${r.skipped} that already exist.`:'.'));
+  toast(t(r.added===1?'importAddedOne':'importAddedMany',{count:r.added})+(r.skipped?' '+t(r.skipped===1?'importSkippedOne':'importSkippedMany',{count:r.skipped}):''));
 });
 
+$('#languageSelect').onchange=guard(async()=>{
+  language=$('#languageSelect').value;
+  let preferenceSaved=true;
+  try{localStorage.setItem('mealplanner-language',language)}catch{preferenceSaved=false}
+  applyStaticLanguage();updateSelectionControls();
+  await loadMeals();
+  const active=$$('.view.active')[0];
+  if(active.id==='v-calendar')await renderCalendar();
+  else if(active.id==='v-shopping')await renderShopping();
+  else renderMeals();
+  if(!preferenceSaved)toast(t('languageSaveFailed'));
+});
+
+applyStaticLanguage();updateSelectionControls();
 guard(async()=>{await loadMeals();await renderCalendar()})();
 </script>
 </body>

@@ -210,14 +210,23 @@ def put_day(day):
             c.execute("DELETE FROM plan WHERE day=?", (nxt,))
 
     if kind == "custom" and (body.get("label") or "").strip():
-        c.execute("INSERT OR REPLACE INTO plan VALUES (?,?,?,?)", (day, "custom", None, body["label"].strip()[:80]))
+        c.execute(
+            "INSERT OR REPLACE INTO plan (day, kind, meal_id, label) VALUES (?,?,?,?)",
+            (day, "custom", None, body["label"].strip()[:80]),
+        )
     elif kind in ("meal", "leftover"):
         m = c.execute("SELECT * FROM meals WHERE id=?", (body.get("meal_id"),)).fetchone()
         if not m:
             abort(400, "Unknown meal.")
-        c.execute("INSERT OR REPLACE INTO plan VALUES (?,?,?,?)", (day, kind, m["id"], m["name"]))
+        c.execute(
+            "INSERT OR REPLACE INTO plan (day, kind, meal_id, label) VALUES (?,?,?,?)",
+            (day, kind, m["id"], m["name"]),
+        )
         if kind == "meal" and m["leftovers"]:
-            c.execute("INSERT OR REPLACE INTO plan VALUES (?,?,?,?)", (nxt, "leftover", m["id"], m["name"]))
+            c.execute(
+                "INSERT OR REPLACE INTO plan (day, kind, meal_id, label) VALUES (?,?,?,?)",
+                (nxt, "leftover", m["id"], m["name"]),
+            )
     else:  # empty the day
         c.execute("DELETE FROM plan WHERE day=?", (day,))
     c.commit()
@@ -289,7 +298,7 @@ def generate(start, end, replace):
         c.execute("DELETE FROM plan WHERE day=?", (stale.isoformat(),))
 
     c.executemany(
-        "INSERT OR REPLACE INTO plan VALUES (?,?,?,?)",
+        "INSERT OR REPLACE INTO plan (day, kind, meal_id, label) VALUES (?,?,?,?)",
         [(k.isoformat(), e["kind"], e["meal_id"], e["label"]) for k, e in written.items()],
     )
     c.commit()

@@ -194,6 +194,46 @@ def get_plan():
     return jsonify([dict(r) for r in rows])
 
 
+@app.post("/api/plan/clear")
+def clear_plan():
+    body = request.get_json(silent=True) or {}
+    c = db()
+    if body.get("all") is True:
+        if "days" in body:
+            abort(400, "Choose either all planned days or specific days to clear.")
+        cleared = c.execute("DELETE FROM plan").rowcount
+        c.commit()
+        return jsonify(cleared=cleared)
+
+    days = body.get("days")
+    if not isinstance(days, list) or not days or len(days) > 62:
+        abort(400, "Choose between 1 and 62 calendar days to clear.")
+    if any(not isinstance(day, str) for day in days):
+        abort(400, "Invalid date.")
+    selected = {parse_day(day).isoformat() for day in days}
+
+    placeholders = ",".join("?" for _ in selected)
+    meals = c.execute(
+        f"SELECT day, meal_id FROM plan WHERE kind='meal' AND day IN ({placeholders})",
+        tuple(selected),
+    ).fetchall()
+    for meal in meals:
+        next_day = (parse_day(meal["day"]) + timedelta(days=1)).isoformat()
+        if next_day not in selected:
+            leftover = c.execute(
+                "SELECT kind, meal_id FROM plan WHERE day=?", (next_day,)
+            ).fetchone()
+            if leftover and leftover["kind"] == "leftover" and leftover["meal_id"] == meal["meal_id"]:
+                selected.add(next_day)
+
+    placeholders = ",".join("?" for _ in selected)
+    cleared = c.execute(
+        f"DELETE FROM plan WHERE day IN ({placeholders})", tuple(selected)
+    ).rowcount
+    c.commit()
+    return jsonify(cleared=cleared)
+
+
 @app.put("/api/plan/<day>")
 def put_day(day):
     d = parse_day(day)

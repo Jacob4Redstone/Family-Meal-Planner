@@ -41,6 +41,8 @@ h2.title{font:700 clamp(1.7rem,5vw,2.7rem)/1.1 var(--serif);margin:0 .5rem 0 0}
 .day.leftover{background:repeating-linear-gradient(135deg,var(--stripe) 0 6px,var(--card) 6px 12px)}
 .day.leftover .meal{font-weight:400;font-style:italic}
 .day.custom .meal{font-weight:400}
+.day.selectable{cursor:pointer}
+.day.selected{box-shadow:inset 0 0 0 3px var(--blue)}
 .day.empty:hover,.day.meal:hover,.day.custom:hover,.day.leftover:hover{box-shadow:inset 0 0 0 2px var(--blue)}
 .legend{font-size:.8rem;color:var(--muted);margin-top:.6rem}
 @media screen and (max-width:760px){
@@ -119,13 +121,17 @@ fieldset{border:0;padding:0;margin:.6rem 0}
       <span class="sp"></span>
       <button class="btn" id="todayM">Today</button>
       <button class="btn primary" id="openGen">Plan meals…</button>
+      <button class="btn" id="toggleSelect">Select days</button>
+      <span class="hint" id="selectionCount" aria-live="polite" hidden></span>
+      <button class="btn danger" id="clearSelected" hidden disabled>Clear selected</button>
+      <button class="btn danger" id="clearAll">Clear all</button>
       <button class="btn" onclick="window.print()">Print</button>
     </div>
     <div class="cal">
       <div class="dows"><div></div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div></div>
       <div id="cal"></div>
     </div>
-    <p class="legend">Select a day to change it. Striped days are leftovers and add nothing to the shopping list.</p>
+    <p class="legend" id="calendarHint">Select a day to change it. Striped days are leftovers and add nothing to the shopping list.</p>
   </section>
 
   <section id="v-shopping" class="view">
@@ -229,7 +235,7 @@ async function api(path,opt={}){
 let tTimer;function toast(msg){const t=$('#toast');t.textContent=msg;t.style.display='block';clearTimeout(tTimer);tTimer=setTimeout(()=>t.style.display='none',4500)}
 const guard=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}};
 
-let meals=[],cur=new Date(),weekStart=monday(new Date()),plan={},dayKey=null,editId=null;
+let meals=[],cur=new Date(),weekStart=monday(new Date()),plan={},dayKey=null,editId=null,selectMode=false,selectedDays=new Set();
 cur=new Date(cur.getFullYear(),cur.getMonth(),1);
 
 /* ---------- tabs ---------- */
@@ -269,7 +275,8 @@ async function renderCalendar(){
       const e=plan[k];let body='';
       if(e)body=e.kind==='leftover'?`<div class="meal">Leftovers from ${esc(e.name)}</div>`
         :`<div class="meal">${esc(e.name)}</div>${e.category?`<div class="cat">${esc(e.category)}</div>`:''}`;
-      h+=`<div class="day ${e?e.kind:'empty'}${k===today?' today':''}" data-day="${k}" tabindex="0" role="button" aria-label="${esc(d.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'}))}"><div class="dn"><span class="dow">${d.toLocaleDateString(undefined,{weekday:'short'})}</span><span>${d.getDate()}</span></div><div>${body}</div></div>`;
+      const selected=selectedDays.has(k),dayLabel=esc(d.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'}));
+      h+=`<div class="day ${e?e.kind:'empty'}${k===today?' today':''}${selectMode?' selectable':''}${selected?' selected':''}" data-day="${k}" tabindex="0" role="${selectMode?'checkbox':'button'}"${selectMode?` aria-checked="${selected}"`:''} aria-label="${dayLabel}"><div class="dn"><span class="dow">${d.toLocaleDateString(undefined,{weekday:'short'})}</span><span>${d.getDate()}</span></div><div>${body}</div></div>`;
     }
     h+='</div>';
   }
@@ -277,12 +284,41 @@ async function renderCalendar(){
 }
 $('#cal').addEventListener('click',e=>{
   const wk=e.target.closest('.wk');if(wk){weekStart=parseD(wk.dataset.week);return showTab('shopping')}
-  const d=e.target.closest('.day[data-day]');if(d)openDay(d.dataset.day);
+  const d=e.target.closest('.day[data-day]');if(d){if(selectMode)toggleDaySelection(d.dataset.day);else openDay(d.dataset.day)}
 });
-$('#cal').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.day[data-day]')){e.preventDefault();openDay(e.target.dataset.day)}});
-$('#prevM').onclick=guard(()=>{cur=new Date(cur.getFullYear(),cur.getMonth()-1,1);return renderCalendar()});
-$('#nextM').onclick=guard(()=>{cur=new Date(cur.getFullYear(),cur.getMonth()+1,1);return renderCalendar()});
-$('#todayM').onclick=guard(()=>{const n=new Date();cur=new Date(n.getFullYear(),n.getMonth(),1);return renderCalendar()});
+$('#cal').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('.day[data-day]')){e.preventDefault();if(selectMode)toggleDaySelection(e.target.dataset.day);else openDay(e.target.dataset.day)}});
+function updateSelectionControls(){
+  $('#toggleSelect').textContent=selectMode?'Cancel selection':'Select days';
+  $('#clearSelected').hidden=!selectMode;
+  $('#clearSelected').disabled=!selectedDays.size;
+  $('#selectionCount').hidden=!selectMode;
+  $('#selectionCount').textContent=`${selectedDays.size} selected`;
+  $('#calendarHint').textContent=selectMode?'Choose calendar days to clear, then select “Clear selected”.':'Select a day to change it. Striped days are leftovers and add nothing to the shopping list.';
+}
+function toggleDaySelection(k){
+  if(selectedDays.has(k))selectedDays.delete(k);else selectedDays.add(k);
+  updateSelectionControls();guard(()=>renderCalendar())();
+}
+$('#toggleSelect').onclick=guard(async()=>{
+  selectMode=!selectMode;selectedDays.clear();updateSelectionControls();await renderCalendar();
+});
+$('#clearSelected').onclick=guard(async()=>{
+  if(!selectedDays.size)return;
+  const days=[...selectedDays];
+  if(!confirm(`Clear ${days.length} selected calendar day${days.length===1?'':'s'}?`))return;
+  const result=await api('/plan/clear',{method:'POST',body:{days}});
+  selectMode=false;selectedDays.clear();updateSelectionControls();await renderCalendar();
+  toast(`Cleared ${result.cleared} planned day${result.cleared===1?'':'s'}.`);
+});
+$('#clearAll').onclick=guard(async()=>{
+  if(!confirm('Clear every planned day from the calendar? This cannot be undone.'))return;
+  const result=await api('/plan/clear',{method:'POST',body:{all:true}});
+  selectMode=false;selectedDays.clear();updateSelectionControls();await renderCalendar();
+  toast(result.cleared?`Cleared ${result.cleared} planned day${result.cleared===1?'':'s'}.`:'The calendar was already empty.');
+});
+$('#prevM').onclick=guard(()=>{selectedDays.clear();updateSelectionControls();cur=new Date(cur.getFullYear(),cur.getMonth()-1,1);return renderCalendar()});
+$('#nextM').onclick=guard(()=>{selectedDays.clear();updateSelectionControls();cur=new Date(cur.getFullYear(),cur.getMonth()+1,1);return renderCalendar()});
+$('#todayM').onclick=guard(()=>{selectedDays.clear();updateSelectionControls();const n=new Date();cur=new Date(n.getFullYear(),n.getMonth(),1);return renderCalendar()});
 
 /* ---------- edit a day ---------- */
 function syncDayType(){

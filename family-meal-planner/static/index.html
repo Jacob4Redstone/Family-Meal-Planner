@@ -14,6 +14,8 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.5rem;padding:.
 header h1{font:700 1.2rem var(--serif);margin:0}
 .language-picker{display:flex;align-items:center;gap:.4rem;font-size:.9rem}
 .language-picker select{width:auto}
+.account-tools{display:flex;align-items:center;gap:.45rem;margin-left:auto}
+.account-tools select{width:auto;min-width:8rem}
 nav{display:flex;gap:.25rem}
 nav button{font:inherit;background:none;border:0;border-bottom:3px solid transparent;padding:.45rem .8rem;color:var(--muted);cursor:pointer;min-height:44px}
 nav button[aria-current=page]{color:var(--ink);border-color:var(--blue);font-weight:600}
@@ -84,6 +86,9 @@ label.check input{width:1.2rem;height:1.2rem;min-height:0}
 fieldset{border:0;padding:0;margin:.6rem 0}
 .actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1.1rem;align-items:center}
 .hint{font-size:.82rem;color:var(--muted);margin:.3rem 0 0}
+#familyMembers{padding-left:1.2rem}
+#familyMembers li{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.3rem 0}
+#familyMembers .btn{flex:none}
 #toast{position:fixed;left:50%;bottom:1rem;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:.6rem 1rem;border-radius:8px;max-width:90vw;display:none;z-index:20}
 .printonly{display:none}
 /* ---- refreshed responsive theme ---- */
@@ -143,6 +148,8 @@ input:hover,select:hover,textarea:hover{border-color:var(--muted)}
   nav button{flex:1;min-width:0;padding:.45rem .35rem;font-size:.9rem}
   .language-picker{margin-left:auto;font-size:.85rem}
   .language-picker select{min-width:6rem;padding:.45rem .5rem}
+  .account-tools{order:4;width:100%;margin:0;flex-wrap:wrap}
+  .account-tools select{flex:1;min-width:7rem}
   main{padding:.75rem}
   .toolbar{gap:.45rem}
   .toolbar .sp{display:none}
@@ -160,6 +167,8 @@ input:hover,select:hover,textarea:hover{border-color:var(--muted)}
   header{gap:.35rem .45rem}
   header h1{font-size:1.05rem}
   nav button{font-size:.84rem}
+  .account-tools{gap:.35rem}
+  .account-tools .btn{padding:.45rem .55rem;font-size:.85rem}
   .toolbar{gap:.4rem}
   .btn{padding:.48rem .68rem}
   .day{gap:.45rem}
@@ -201,6 +210,13 @@ input:hover,select:hover,textarea:hover{border-color:var(--muted)}
       <option value="da">Dansk</option>
       <option value="en">English</option>
     </select>
+  </div>
+  <div class="account-tools">
+    <label for="workspaceSelect" data-i18n="workspace">Plan</label>
+    <select id="workspaceSelect" aria-label="Plan"></select>
+    <button class="btn" id="familySettings" data-i18n="family">Familie</button>
+    <a class="btn" id="adminSettings" href="/admin" hidden data-i18n="admin">Admin</a>
+    <button class="btn" id="logout" data-i18n="logout">Log ud</button>
   </div>
 </header>
 <main>
@@ -305,6 +321,23 @@ input:hover,select:hover,textarea:hover{border-color:var(--muted)}
   <div class="actions"><span class="sp"></span><button class="btn" data-close data-i18n="cancel">Annullér</button>  <button class="btn primary" id="runImport" data-i18n="runImport">Importér</button></div>
 </dialog>
 
+<dialog id="dlgFamily">
+  <h2 data-i18n="familySettingsTitle">Familieindstillinger</h2>
+  <p id="familyStatus" class="hint"></p>
+  <div id="createFamilyPanel">
+    <label class="f" for="familyName" data-i18n="familyName">Familienavn</label>
+    <input id="familyName" maxlength="80">
+    <button class="btn primary" id="createFamily" data-i18n="createFamily">Opret familie</button>
+  </div>
+  <div id="familyPanel" hidden>
+    <label class="f" for="inviteEmail" data-i18n="inviteEmail">Invitér med e-mail</label>
+    <div class="toolbar"><input id="inviteEmail" type="email" maxlength="254" style="flex:1;min-width:10rem;width:auto"><button class="btn primary" id="sendInvite" data-i18n="sendInvite">Send invitation</button></div>
+    <h3 data-i18n="members">Medlemmer</h3>
+    <ul id="familyMembers"></ul>
+  </div>
+  <div class="actions"><span class="sp"></span><button class="btn" data-close data-i18n="cancel">Annullér</button></div>
+</dialog>
+
 <div id="toast" role="status"></div>
 
 <script>
@@ -313,6 +346,14 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const translations={
   da:{
     appTitle:'Madplanlægger',sections:'Sektioner',calendar:'Kalender',shopping:'Indkøbsliste',meals:'Måltider',language:'Sprog',
+    workspace:'Plan',family:'Familie',admin:'Admin',logout:'Log ud',familySettingsTitle:'Familieindstillinger',
+    familyName:'Familienavn',createFamily:'Opret familie',inviteEmail:'Invitér med e-mail',sendInvite:'Send invitation',
+    members:'Medlemmer',familyCreated:'Familien er oprettet.',inviteSent:'Invitationen er sendt.',memberRemoved:'Medlemmet er fjernet.',
+    familyNameRequired:'Skriv et familienavn.',familyCreateHint:'Opret en familie, eller bed om en invitation.',
+    removeMemberConfirm:'Fjerne dette familiemedlem?',workspaceSaveFailed:'Kunne ikke gemme den valgte plan.',
+    validEmail:'Indtast en gyldig e-mailadresse.',notFamilyMember:'Du er ikke medlem af denne familie.',
+    alreadyInFamily:'Denne konto er allerede medlem af en familie.',emailNotConfigured:'E-mail er ikke konfigureret.',
+    inviteEmailFailed:'Invitationen kunne ikke sendes. Prøv igen.',memberNotFound:'Familiemedlemmet blev ikke fundet.',
     previousMonth:'Forrige måned',nextMonth:'Næste måned',previousWeek:'Forrige uge',nextWeek:'Næste uge',today:'I dag',
     planMeals:'Planlæg måltider',selectDays:'Vælg dage',cancelSelection:'Annullér valg',applySelected:'Anvend på valgte',
     clearSelected:'Ryd valgte',clearAll:'Ryd hele kalenderen',print:'Udskriv',copy:'Kopiér',
@@ -367,6 +408,14 @@ const translations={
   },
   en:{
     appTitle:'Meal planner',sections:'Sections',calendar:'Calendar',shopping:'Shopping list',meals:'Meals',language:'Language',
+    workspace:'Planner',family:'Family',admin:'Admin',logout:'Sign out',familySettingsTitle:'Family settings',
+    familyName:'Family name',createFamily:'Create family',inviteEmail:'Invite by email',sendInvite:'Send invitation',
+    members:'Members',familyCreated:'Family created.',inviteSent:'Invitation sent.',memberRemoved:'Member removed.',
+    familyNameRequired:'Enter a family name.',familyCreateHint:'Create a family or ask to be invited.',
+    removeMemberConfirm:'Remove this family member?',workspaceSaveFailed:'Could not save the selected planner.',
+    validEmail:'Enter a valid email address.',notFamilyMember:'You are not a member of this family.',
+    alreadyInFamily:'This account already belongs to a family.',emailNotConfigured:'Email delivery is not configured.',
+    inviteEmailFailed:'Could not send the invitation email. Please try again.',memberNotFound:'Family member not found.',
     previousMonth:'Previous month',nextMonth:'Next month',previousWeek:'Previous week',nextWeek:'Next week',today:'Today',
     planMeals:'Plan meals',selectDays:'Select days',cancelSelection:'Cancel selection',applySelected:'Apply to selected',
     clearSelected:'Clear selected',clearAll:'Clear all',print:'Print',copy:'Copy',
@@ -427,6 +476,12 @@ let language=savedLanguage();
 const locale=()=>language==='da'?'da-DK':'en-US';
 const t=(key,values={})=>Object.entries(values).reduce((text,[name,value])=>text.replaceAll(`{${name}}`,value),translations[language][key]||translations.en[key]||key);
 const apiErrorKeys={
+  'Enter a valid email address.':'validEmail',
+  'You are not a member of this family.':'notFamilyMember',
+  'This account already belongs to a family.':'alreadyInFamily',
+  'Email delivery is not configured.':'emailNotConfigured',
+  'Could not send the invitation email. Please try again.':'inviteEmailFailed',
+  'Family member not found.':'memberNotFound',
   'A meal needs a name.':'mealRequired',
   'A meal with this name already exists.':'duplicateMeal',
   'Invalid date.':'invalidDate',
@@ -458,9 +513,16 @@ const monday=d=>addDays(d,-((d.getDay()+6)%7));
 const short=d=>d.toLocaleDateString(locale(),{day:'numeric',month:'short'});
 function isoWeek(d){const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));t.setUTCDate(t.getUTCDate()+4-(t.getUTCDay()||7));return Math.ceil(((t-Date.UTC(t.getUTCFullYear(),0,1))/864e5+1)/7)}
 async function api(path,opt={}){
-  const o={...opt,headers:{'Content-Type':'application/json',...(opt.headers||{})}};
+  const headers={'Content-Type':'application/json'};
+  if(csrfToken)headers['X-CSRF-Token']=csrfToken;
+  const requestedWorkspace=opt.workspaceId??workspaceId;
+  if(requestedWorkspace)headers['X-Workspace-ID']=String(requestedWorkspace);
+  Object.assign(headers,opt.headers||{});
+  const o={...opt,headers};
+  delete o.workspaceId;
   if(o.body&&typeof o.body!=='string')o.body=JSON.stringify(o.body);
   const r=await fetch('/api'+path,o);
+  if(r.status===401){location.replace('/auth');throw new Error(t('somethingWrong'))}
   const data=(r.headers.get('content-type')||'').includes('json')?await r.json():await r.text();
   if(!r.ok){
     const message=data.error;
@@ -473,8 +535,49 @@ async function api(path,opt={}){
 let tTimer;function toast(msg){const t=$('#toast');t.textContent=msg;t.style.display='block';clearTimeout(tTimer);tTimer=setTimeout(()=>t.style.display='none',4500)}
 const guard=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}};
 
-let meals=[],cur=new Date(),weekStart=monday(new Date()),plan={},dayKey=null,editId=null,selectMode=false,bulkMode=false,selectedDays=new Set();
+let csrfToken='',profile=null,workspaceId='',meals=[],cur=new Date(),weekStart=monday(new Date()),plan={},dayKey=null,editId=null,selectMode=false,bulkMode=false,selectedDays=new Set();
+try{workspaceId=localStorage.getItem('mealplanner-workspace')||''}catch{}
 cur=new Date(cur.getFullYear(),cur.getMonth(),1);
+
+async function loadProfile(){
+  profile=await api('/auth/me');
+  const select=$('#workspaceSelect');
+  select.innerHTML=profile.workspaces.map(w=>`<option value="${w.id}">${esc(w.name||t('workspace'))}</option>`).join('');
+  if(!profile.workspaces.some(w=>String(w.id)===String(workspaceId)))workspaceId=String(profile.workspaces[0].id);
+  select.value=workspaceId;
+  const exportLink=$('a[href="/api/meals/export"]');
+  if(exportLink)exportLink.href='/api/meals/export?workspace_id='+encodeURIComponent(workspaceId);
+  $('#adminSettings').hidden=!profile.user.is_admin;
+}
+
+function activeFamily(){
+  return profile?.workspaces.find(w=>w.kind==='family');
+}
+
+async function refreshFamily(){
+  const family=activeFamily();
+  $('#createFamilyPanel').hidden=!!family;
+  $('#familyPanel').hidden=!family;
+  $('#familyStatus').textContent=family?family.name:t('familyCreateHint');
+  $('#familyMembers').replaceChildren();
+  if(!family)return;
+  const members=await api('/families/members', {workspaceId:family.id});
+  for(const member of members){
+    const li=document.createElement('li');
+    li.textContent=`${member.email} · ${member.role}`;
+    if(member.role!=='owner'){
+      const remove=document.createElement('button');
+      remove.type='button';remove.className='btn danger';remove.textContent=t('delete');
+      remove.onclick=guard(async()=>{
+        if(!confirm(t('removeMemberConfirm')))return;
+        await api('/families/members/'+member.id,{method:'DELETE',workspaceId:family.id});
+        await refreshFamily();toast(t('memberRemoved'));
+      });
+      li.append(' ',remove);
+    }
+    $('#familyMembers').append(li);
+  }
+}
 
 /* ---------- tabs ---------- */
 function showTab(t){
@@ -541,6 +644,38 @@ function toggleDaySelection(k){
 }
 $('#toggleSelect').onclick=guard(async()=>{
   selectMode=!selectMode;selectedDays.clear();updateSelectionControls();await renderCalendar();
+});
+$('#workspaceSelect').onchange=guard(async()=>{
+  workspaceId=$('#workspaceSelect').value;
+  try{localStorage.setItem('mealplanner-workspace',workspaceId)}catch{}
+  const exportLink=$('a[href^="/api/meals/export"]');
+  if(exportLink)exportLink.href='/api/meals/export?workspace_id='+encodeURIComponent(workspaceId);
+  selectedDays.clear();updateSelectionControls();await loadMeals();
+  const active=$$('.view.active')[0];
+  if(active.id==='v-calendar')await renderCalendar();
+  else if(active.id==='v-shopping')await renderShopping();
+  else renderMeals();
+});
+$('#familySettings').onclick=guard(async()=>{await refreshFamily();$('#dlgFamily').showModal()});
+$('#createFamily').onclick=guard(async()=>{
+  const name=$('#familyName').value.trim();
+  if(!name)throw new Error(t('familyNameRequired'));
+  const created=await api('/families',{method:'POST',body:{name}});
+  await loadProfile();await refreshFamily();toast(t('familyCreated'));
+  workspaceId=String(created.workspace_id);
+  $('#workspaceSelect').value=workspaceId;
+  try{localStorage.setItem('mealplanner-workspace',workspaceId)}catch{}
+  const exportLink=$('a[href^="/api/meals/export"]');
+  if(exportLink)exportLink.href='/api/meals/export?workspace_id='+encodeURIComponent(workspaceId);
+  await loadMeals();await renderCalendar();
+});
+$('#sendInvite').onclick=guard(async()=>{
+  await api('/families/invites',{method:'POST',body:{email:$('#inviteEmail').value},workspaceId:activeFamily()?.id});
+  $('#inviteEmail').value='';toast(t('inviteSent'));
+});
+$('#logout').onclick=guard(async()=>{
+  await api('/auth/logout',{method:'POST'});
+  location.replace('/auth');
 });
 $('#clearSelected').onclick=guard(async()=>{
   if(!selectedDays.size)return;
@@ -647,17 +782,19 @@ async function renderShopping(){
   const ws=iso(weekStart),we=addDays(weekStart,6);
   $('#weekTitle').textContent=`${short(weekStart)} – ${short(we)} · ${language==='da'?'Uge':'Week'} ${isoWeek(weekStart)}`;
   shopData=await api('/shopping?week='+ws);
-  let saved={};try{saved=JSON.parse(localStorage.getItem('chk:'+ws)||'{}')}catch{}
   if(!shopData.items.length){
     $('#shop').innerHTML=`<p class="empty-note">${esc(t('noShoppingMeals'))}</p>`;return;
   }
-  $('#shop').innerHTML=`<ul class="list">${shopData.items.map(i=>`<li><label><input type="checkbox" data-k="${esc(i.key)}"${saved[i.key]?' checked':''}><span class="n">${esc(i.name)}</span><span class="a">${esc(i.amount)}</span></label></li>`).join('')}</ul>
+  $('#shop').innerHTML=`<ul class="list">${shopData.items.map(i=>`<li><label><input type="checkbox" data-k="${esc(i.key)}"${i.checked?' checked':''}><span class="n">${esc(i.name)}</span><span class="a">${esc(i.amount)}</span></label></li>`).join('')}</ul>
   <p class="based">${esc(t('shoppingFor',{meals:shopData.meals.join(', ')}))} ${esc(t('leftoverNoShopping'))}</p>`;
 }
-$('#shop').addEventListener('change',e=>{
-  const ws=iso(weekStart);let s={};try{s=JSON.parse(localStorage.getItem('chk:'+ws)||'{}')}catch{}
-  s[e.target.dataset.k]=e.target.checked;try{localStorage.setItem('chk:'+ws,JSON.stringify(s))}catch{}
-});
+$('#shop').addEventListener('change',guard(async e=>{
+  const checkbox=e.target.closest('input[type="checkbox"][data-k]');
+  if(!checkbox)return;
+  const checked=checkbox.checked,week=iso(weekStart);
+  try{await api('/shopping/checks',{method:'PUT',body:{week,key:checkbox.dataset.k,checked}})}
+  catch(error){checkbox.checked=!checked;throw error}
+}));
 $('#prevW').onclick=guard(()=>{weekStart=addDays(weekStart,-7);return renderShopping()});
 $('#nextW').onclick=guard(()=>{weekStart=addDays(weekStart,7);return renderShopping()});
 $('#copyList').onclick=guard(async()=>{
@@ -715,7 +852,10 @@ $('#languageSelect').onchange=guard(async()=>{
 });
 
 applyStaticLanguage();updateSelectionControls();
-guard(async()=>{await loadMeals();await renderCalendar()})();
+guard(async()=>{
+  csrfToken=(await (await fetch('/api/auth/csrf')).json()).token;
+  await loadProfile();await loadMeals();await renderCalendar();
+})();
 </script>
 </body>
 </html>

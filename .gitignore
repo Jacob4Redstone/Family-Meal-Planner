@@ -1,0 +1,6 @@
+family-meal-planner/.env
+family-meal-planner/*.db
+family-meal-planner/*.sqlite
+family-meal-planner/*.sqlite3
+__pycache__/
+*.py[cod]

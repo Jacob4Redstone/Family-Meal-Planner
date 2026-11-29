@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meal Planner Administration</title>
+  <style>
+    :root{font:16px/1.5 system-ui,sans-serif;color:#193533;background:#f3f7f5}
+    *{box-sizing:border-box}
+    body{margin:0;padding:1rem}
+    main{max-width:38rem;margin:2rem auto;padding:clamp(1.2rem,4vw,2rem);background:#fff;border:1px solid #dce7e2;border-radius:16px;box-shadow:0 12px 36px #19353318}
+    h1{margin-top:0}
+    label{display:block;margin:.85rem 0 .25rem;font-weight:600}
+    input,button{width:100%;min-height:44px;padding:.65rem .75rem;border:1px solid #bdcec6;border-radius:8px;font:inherit}
+    button{margin-top:1rem;border:0;background:#13745c;color:#fff;font-weight:650;cursor:pointer}
+    button.secondary{background:#e8f1ed;color:#193533}
+    .hint{color:#536b66;font-size:.92rem}
+    .heading{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+    .heading select{width:auto;min-height:44px;padding:.5rem;border:1px solid #bdcec6;border-radius:8px;font:inherit}
+    #status{min-height:1.5rem}
+    @media(prefers-color-scheme:dark){
+      :root{color:#e6f0ec;background:#13201e}
+      main{background:#1c2b28;border-color:#354a45}
+      input{background:#172522;color:inherit;border-color:#526861}
+      button.secondary{background:#2a403a;color:inherit}
+      .hint{color:#b4c6bf}
+    }
+  </style>
+</head>
+<body>
+<main>
+  <div class="heading"><h1 data-i18n="title">Administrator settings</h1>
+    <select id="language" aria-label="Language"><option value="en">English</option><option value="da">Dansk</option></select>
+  </div>
+  <p class="hint" data-i18n="accessHint">This page should also be protected by a Cloudflare Access policy requiring your administrator identity and 2FA.</p>
+  <form id="smtpForm">
+    <label for="host" data-i18n="host">SMTP host</label><input id="host" autocomplete="off" required maxlength="255">
+    <label for="port" data-i18n="port">SMTP port</label><input id="port" type="number" min="1" max="65535" value="587" required>
+    <label for="fromEmail" data-i18n="fromEmail">From email</label><input id="fromEmail" type="email" required maxlength="254">
+    <label for="username" data-i18n="username">SMTP username (optional)</label><input id="username" autocomplete="username" maxlength="255">
+    <label for="password" data-i18n="password">SMTP password</label><input id="password" type="password" autocomplete="new-password" maxlength="1024">
+    <p class="hint" data-i18n="passwordHint">Leave the password empty to keep the saved password. SMTP settings are encrypted in PostgreSQL; the encryption key stays in the server environment.</p>
+    <button type="submit" data-i18n="save">Save SMTP settings</button>
+  </form>
+  <button class="secondary" id="testSmtp" type="button" data-i18n="test">Send test email to my account</button>
+  <p id="status" role="status" aria-live="polite"></p>
+  <a href="/" data-i18n="back">Back to planner</a>
+</main>
+<script>
+const $=s=>document.querySelector(s);let csrf='';
+const words={
+  en:{title:'Administrator settings',accessHint:'This page should also be protected by a Cloudflare Access policy requiring your administrator identity and 2FA.',host:'SMTP host',port:'SMTP port',fromEmail:'From email',username:'SMTP username (optional)',password:'SMTP password',passwordHint:'Leave the password empty to keep the saved password. SMTP settings are encrypted in PostgreSQL; the encryption key stays in the server environment.',save:'Save SMTP settings',test:'Send test email to my account',back:'Back to planner',saved:'SMTP settings saved.',sent:'Test email sent.'},
+  da:{title:'Administratorindstillinger',accessHint:'Denne side skal også beskyttes af en Cloudflare Access-politik, der kræver din administratorkonto og 2FA.',host:'SMTP-vært',port:'SMTP-port',fromEmail:'Afsender-e-mail',username:'SMTP-brugernavn (valgfrit)',password:'SMTP-adgangskode',passwordHint:'Lad adgangskoden være tom for at beholde den gemte adgangskode. SMTP-indstillinger krypteres i PostgreSQL; krypteringsnøglen opbevares i serverens miljø.',save:'Gem SMTP-indstillinger',test:'Send test-e-mail til min konto',back:'Tilbage til madplanen',saved:'SMTP-indstillinger gemt.',sent:'Test-e-mail sendt.'}
+};
+const errors={da:{
+  'Save SMTP settings before sending a test.':'Gem SMTP-indstillingerne, før du sender en test.',
+  'Enter valid SMTP settings.':'Indtast gyldige SMTP-indstillinger.',
+  'Enter a valid SMTP port.':'Indtast en gyldig SMTP-port.',
+  'A password is required when SMTP authentication is enabled.':'Der kræves en adgangskode, når SMTP-godkendelse er aktiveret.',
+  'SMTP test failed. Check the server settings.':'SMTP-testen mislykkedes. Kontrollér serverindstillingerne.',
+  'Administrator access required.':'Administratoradgang kræves.',
+  'Cloudflare Access authorization is required.':'Godkendelse via Cloudflare Access kræves.'
+}};
+const t=key=>words[$('#language').value][key]||key;
+function setLanguage(){
+  const language=$('#language').value;
+  document.documentElement.lang=language;
+  document.title=t('title');
+  document.querySelectorAll('[data-i18n]').forEach(element=>element.textContent=t(element.dataset.i18n));
+  try{localStorage.setItem('mealplanner-language',language)}catch{}
+}
+try{$('#language').value=localStorage.getItem('mealplanner-language')==='en'?'en':'da'}catch{}
+$('#language').onchange=setLanguage;setLanguage();
+async function request(path,method='GET',body){
+  const response=await fetch('/api'+path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:body?JSON.stringify(body):undefined});
+  const data=await response.json();
+  if(!response.ok)throw new Error(errors[$('#language').value]?.[data.error]||data.error||'Request failed.');
+  return data;
+}
+function status(message,error=false){$('#status').textContent=message;$('#status').style.color=error?'#a33':'#13745c'}
+(async()=>{
+  try{
+    csrf=(await (await fetch('/api/auth/csrf')).json()).token;
+    const settings=await request('/admin/smtp');
+    if(settings.configured){
+      $('#host').value=settings.host;$('#port').value=settings.port;
+      $('#fromEmail').value=settings.from_email;$('#username').value=settings.username;
+    }
+  }catch(error){status(error.message,true)}
+})();
+$('#smtpForm').onsubmit=async event=>{
+  event.preventDefault();status('');
+  try{
+    await request('/admin/smtp','PUT',{host:$('#host').value,port:$('#port').value,from_email:$('#fromEmail').value,username:$('#username').value,password:$('#password').value});
+    $('#password').value='';status(t('saved'));
+  }catch(error){status(error.message,true)}
+};
+$('#testSmtp').onclick=async()=>{
+  status('');
+  try{await request('/admin/smtp/test','POST',{});status(t('sent'))}
+  catch(error){status(error.message,true)}
+};
+</script>
+</body>
+</html>

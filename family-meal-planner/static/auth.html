@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meal planner</title>
+  <style>
+    :root{font:16px/1.5 system-ui,sans-serif;color:#193533;background:#f3f7f5}
+    *{box-sizing:border-box}
+    body{min-height:100vh;margin:0;display:grid;place-items:center;padding:1rem}
+    main{width:min(100%,28rem);padding:clamp(1.2rem,5vw,2rem);background:#fff;border:1px solid #dce7e2;border-radius:16px;box-shadow:0 12px 36px #19353318}
+    h1{margin-top:0;font-size:1.55rem}
+    label{display:block;margin:.8rem 0 .25rem;font-weight:600}
+    input,select,button{width:100%;min-height:44px;padding:.65rem .75rem;border:1px solid #bdcec6;border-radius:8px;font:inherit}
+    button{margin-top:1rem;border:0;background:#13745c;color:#fff;font-weight:650;cursor:pointer}
+    button.secondary{background:#e8f1ed;color:#193533}
+    button:disabled{opacity:.55;cursor:not-allowed}
+    .row{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+    .row select{width:auto}
+    .switch{display:flex;gap:.5rem;margin-top:1rem}
+    .switch button{margin:0}
+    .switch button[aria-pressed=true]{background:#13745c;color:#fff}
+    .hint{color:#536b66;font-size:.92rem}
+    .status{min-height:1.5rem;margin-top:1rem;color:#a33}
+    [hidden]{display:none!important}
+    #captcha{margin-top:1rem}
+    @media(prefers-color-scheme:dark){
+      :root{color:#e6f0ec;background:#13201e}
+      main{background:#1c2b28;border-color:#354a45}
+      input,select{background:#172522;color:inherit;border-color:#526861}
+      button.secondary{background:#2a403a;color:inherit}
+      .hint{color:#b4c6bf}
+    }
+  </style>
+</head>
+<body>
+<main>
+  <div class="row"><h1 data-i18n="title">Family Meal Planner</h1>
+    <select id="language" aria-label="Language"><option value="en">English</option><option value="da">Dansk</option></select>
+  </div>
+  <div class="switch">
+    <button class="secondary" id="loginMode" type="button" aria-pressed="true" data-i18n="login">Sign in</button>
+    <button class="secondary" id="registerMode" type="button" aria-pressed="false" data-i18n="register">Create account</button>
+  </div>
+  <form id="loginForm">
+    <label for="loginEmail" data-i18n="email">Email</label>
+    <input id="loginEmail" type="email" autocomplete="username" maxlength="254" required>
+    <label for="loginPassword" data-i18n="password">Password</label>
+    <input id="loginPassword" type="password" autocomplete="current-password" required>
+    <button type="submit" data-i18n="signIn">Sign in</button>
+    <button class="secondary" id="forgotMode" type="button" data-i18n="forgot">Forgot password?</button>
+    <button class="secondary" id="resendMode" type="button" data-i18n="resend">Resend verification email</button>
+  </form>
+  <form id="registerForm" hidden>
+    <label for="registerEmail" data-i18n="email">Email</label>
+    <input id="registerEmail" type="email" autocomplete="email" maxlength="254" required>
+    <label for="registerPassword" data-i18n="password">Password</label>
+    <input id="registerPassword" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required>
+    <p class="hint" data-i18n="passwordHint">Use at least 12 characters. Verify your email before signing in.</p>
+    <div id="captcha"></div>
+    <button id="registerSubmit" type="submit" data-i18n="create">Create account</button>
+  </form>
+  <form id="emailForm" hidden>
+    <label for="emailAddress" data-i18n="email">Email</label>
+    <input id="emailAddress" type="email" autocomplete="email" maxlength="254" required>
+    <button id="emailSubmit" type="submit"></button>
+    <button class="secondary" id="backLogin" type="button" data-i18n="back">Back to sign in</button>
+  </form>
+  <form id="verifyForm" hidden>
+    <p class="hint" data-i18n="verifyPrompt">Confirm your email address to activate the account.</p>
+    <button type="submit" data-i18n="verify">Verify email</button>
+  </form>
+  <form id="resetForm" hidden>
+    <label for="newPassword" data-i18n="newPassword">New password</label>
+    <input id="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required>
+    <button type="submit" data-i18n="reset">Reset password</button>
+  </form>
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+</main>
+<script>
+const $=s=>document.querySelector(s),params=new URLSearchParams(location.hash.slice(1));
+let saved='da';try{saved=localStorage.getItem('mealplanner-language')||'da'}catch{}
+$('#language').value=saved==='da'?'da':'en';
+const words={
+  en:{title:'Family Meal Planner',login:'Sign in',register:'Create account',email:'Email',password:'Password',signIn:'Sign in',forgot:'Forgot password?',resend:'Resend verification email',create:'Create account',passwordHint:'Use at least 12 characters. Verify your email before signing in.',back:'Back to sign in',verifyPrompt:'Confirm your email address to activate the account.',verify:'Verify email',newPassword:'New password',reset:'Reset password',emailReset:'Send password reset link',emailResend:'Send verification email',generic:'If the account can receive this email, instructions have been sent.',registered:'Check your email for a verification link before signing in.',verified:'Email verified. You can now sign in.',resetDone:'Password changed. Please sign in again.',signupOff:'Registration is not configured yet. Ask the administrator.',captcha:'Complete the CAPTCHA first.',familyJoined:'Family invitation accepted.'},
+  da:{title:'Familiens madplan',login:'Log ind',register:'Opret konto',email:'E-mail',password:'Adgangskode',signIn:'Log ind',forgot:'Glemt adgangskode?',resend:'Send bekræftelsesmail igen',create:'Opret konto',passwordHint:'Brug mindst 12 tegn. Bekræft din e-mail før login.',back:'Tilbage til login',verifyPrompt:'Bekræft din e-mailadresse for at aktivere kontoen.',verify:'Bekræft e-mail',newPassword:'Ny adgangskode',reset:'Nulstil adgangskode',emailReset:'Send link til nulstilling',emailResend:'Send bekræftelsesmail',generic:'Hvis kontoen kan modtage e-mail, er instruktionerne sendt.',registered:'Tjek din e-mail for et bekræftelseslink før login.',verified:'E-mail bekræftet. Du kan nu logge ind.',resetDone:'Adgangskoden er ændret. Log ind igen.',signupOff:'Registrering er ikke konfigureret endnu. Kontakt administratoren.',captcha:'Gennemfør CAPTCHA først.',familyJoined:'Familieinvitation accepteret.'}
+};
+const apiErrors={
+  da:{
+    'Enter a valid email address.':'Indtast en gyldig e-mailadresse.',
+    'Use a password between 12 and 1024 characters.':'Adgangskoden skal være mellem 12 og 1024 tegn.',
+    'Registration is not configured yet.':'Registrering er ikke konfigureret endnu.',
+    'CAPTCHA verification failed.':'CAPTCHA-bekræftelse mislykkedes.',
+    'CAPTCHA verification is unavailable. Try again later.':'CAPTCHA-bekræftelse er ikke tilgængelig. Prøv igen senere.',
+    'Email delivery is not configured.':'E-mailafsendelse er ikke konfigureret.',
+    'Could not send verification email. Please try again.':'Bekræftelsesmailen kunne ikke sendes. Prøv igen.',
+    'Could not send password reset email. Please try again.':'E-mailen til nulstilling kunne ikke sendes. Prøv igen.',
+    'Could not send the invitation email. Please try again.':'Invitationsmailen kunne ikke sendes. Prøv igen.',
+    'Too many attempts. Try again later.':'For mange forsøg. Prøv igen senere.',
+    'Email or password is incorrect.':'E-mail eller adgangskode er forkert.',
+    'Verify your email before signing in.':'Bekræft din e-mail før login.',
+    'This verification link is invalid or expired.':'Bekræftelseslinket er ugyldigt eller udløbet.',
+    'This password reset link is invalid or expired.':'Linket til nulstilling er ugyldigt eller udløbet.',
+    'This invitation is invalid, expired, or for another email address.':'Invitationen er ugyldig, udløbet eller sendt til en anden e-mailadresse.',
+    'You already belong to a family.':'Du er allerede medlem af en familie.'
+  }
+};
+const t=k=>words[$('#language').value][k]||words.en[k]||k;
+function setLanguage(){document.documentElement.lang=$('#language').value;document.title=t('title');document.querySelectorAll('[data-i18n]').forEach(e=>e.textContent=t(e.dataset.i18n));try{localStorage.setItem('mealplanner-language',$('#language').value)}catch{}}
+$('#language').onchange=setLanguage;setLanguage();
+let csrf='',captchaWidget=null,signupEnabled=false;
+async function csrfToken(){csrf=(await (await fetch('/api/auth/csrf')).json()).token}
+async function api(path,body){
+  const response=await fetch('/api'+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(body||{})});
+  const data=await response.json();
+  if(!response.ok)throw new Error(apiErrors[$('#language').value]?.[data.error]||data.error||t('signupOff'));
+  return data;
+}
+function status(text,isError=false){$('#status').textContent=text;$('#status').style.color=isError?'#a33':'#13745c'}
+function show(form){
+  ['loginForm','registerForm','emailForm','verifyForm','resetForm'].forEach(id=>$('#'+id).hidden=id!==form);
+  $('.switch').hidden=form==='emailForm'||form==='verifyForm'||form==='resetForm';
+  $('#loginMode').setAttribute('aria-pressed',String(form==='loginForm'));
+  $('#registerMode').setAttribute('aria-pressed',String(form==='registerForm'));
+  status('');
+}
+function acceptInviteAndGo(){
+  const invite=params.get('invite');
+  if(!invite){location.replace('/');return}
+  api('/families/invites/accept',{token:invite}).then(result=>{
+    try{localStorage.setItem('mealplanner-workspace',String(result.workspace_id))}catch{}
+    location.replace('/');
+  }).catch(e=>status(e.message,true));
+}
+$('#loginMode').onclick=()=>show('loginForm');
+$('#registerMode').onclick=()=>show('registerForm');
+$('#forgotMode').onclick=()=>{show('emailForm');$('#emailSubmit').textContent=t('emailReset');$('#emailSubmit').dataset.action='reset'};
+$('#resendMode').onclick=()=>{show('emailForm');$('#emailSubmit').textContent=t('emailResend');$('#emailSubmit').dataset.action='resend'};
+$('#backLogin').onclick=()=>show('loginForm');
+$('#loginForm').onsubmit=async e=>{
+  e.preventDefault();status('');
+  try{await api('/auth/login',{email:$('#loginEmail').value,password:$('#loginPassword').value});await csrfToken();acceptInviteAndGo()}
+  catch(error){status(error.message,true)}
+};
+$('#registerForm').onsubmit=async e=>{
+  e.preventDefault();status('');
+  const captchaToken=captchaWidget===null?'':window.turnstile?.getResponse(captchaWidget);
+  try{await api('/auth/register',{email:$('#registerEmail').value,password:$('#registerPassword').value,captcha_token:captchaToken});status(t('registered'));$('#registerForm').reset();if(captchaWidget!==null)window.turnstile.reset(captchaWidget)}
+  catch(error){status(error.message,true);if(captchaWidget!==null)window.turnstile.reset(captchaWidget)}
+};
+$('#emailForm').onsubmit=async e=>{
+  e.preventDefault();status('');
+  try{
+    const action=$('#emailSubmit').dataset.action;
+    await api(action==='reset'?'/auth/password-reset/request':'/auth/resend-verification',{email:$('#emailAddress').value});
+    status(t('generic'));
+  }catch(error){status(error.message,true)}
+};
+$('#verifyForm').onsubmit=async e=>{
+  e.preventDefault();
+  try{await api('/auth/verify',{token:params.get('verify')});history.replaceState(null,'','/auth');show('loginForm');status(t('verified'))}
+  catch(error){status(error.message,true)}
+};
+$('#resetForm').onsubmit=async e=>{
+  e.preventDefault();
+  try{await api('/auth/password-reset/complete',{token:params.get('reset'),password:$('#newPassword').value});await csrfToken();history.replaceState(null,'','/auth');show('loginForm');status(t('resetDone'))}
+  catch(error){status(error.message,true)}
+};
+(async()=>{
+  try{
+    await csrfToken();
+    const config=await (await fetch('/api/auth/config')).json();
+    signupEnabled=config.signup_enabled;
+    $('#registerSubmit').disabled=!signupEnabled;
+    if(!signupEnabled)$('#registerSubmit').title=t('signupOff');
+    if(config.turnstile_site_key){
+      const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;script.defer=true;
+      script.onload=()=>{captchaWidget=window.turnstile.render('#captcha',{sitekey:config.turnstile_site_key,theme:'auto',action:'signup'})};
+      document.head.appendChild(script);
+    }
+    if(params.has('verify'))show('verifyForm');
+    else if(params.has('reset'))show('resetForm');
+    else if(params.has('invite')){
+      const response=await fetch('/api/auth/me');
+      if(response.ok)acceptInviteAndGo();else show('loginForm');
+    }else{
+      const response=await fetch('/api/auth/me');
+      if(response.ok){acceptInviteAndGo();return}
+      show('loginForm');
+    }
+  }catch(error){status(error.message,true)}
+})();
+</script>
+</body>
+</html>

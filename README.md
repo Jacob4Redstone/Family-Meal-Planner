@@ -17,9 +17,11 @@ Import and export: you can paste meals in bulk, in your own “Category: / Lefto
 
 Deploying
 
-Docker: run docker compose up -d --build and open port 8080. The data is one SQLite file in a named volume.
+The app now uses PostgreSQL on the same host. Configure secrets and services using [the deployment guide](./family-meal-planner/README.md). PostgreSQL is not exposed through Cloudflare Tunnel; protect `/admin` and `/api/admin/*` with Cloudflare Access MFA.
+
+Docker: copy `family-meal-planner/.env.example` to `family-meal-planner/.env`, configure it, then run `docker compose up -d --build` from `family-meal-planner`.
 Proxmox: Open Shell run:
 export COMMUNITY_SCRIPTS_URL=https://raw.githubusercontent.com/Jacob4Redstone/Family-Meal-Planner/main/family-meal-planner
 bash -c "$(curl -fsSL $COMMUNITY_SCRIPTS_URL/ct/mealplanner.sh)"
 
-There is no login, so keep it on your home network or put it behind a reverse proxy with authentication.
+Create the initial application administrator from the CLI before enabling public signup. Existing SQLite data can be imported into that administrator's private planner. Public signup requires verified email, SMTP, and Cloudflare Turnstile.

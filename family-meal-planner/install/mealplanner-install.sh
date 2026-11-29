@@ -13,7 +13,7 @@ network_check
 update_os
 
 msg_info "Installing Dependencies"
-$STD apt install -y python3 python3-venv git
+$STD apt install -y python3 python3-venv git postgresql openssl
 msg_ok "Installed Dependencies"
 
 msg_info "Installing Meal Planner"
@@ -26,19 +26,21 @@ ln -sfn "$APPDIR" /opt/mealplanner
 python3 -m venv /opt/mealplanner/venv
 $STD /opt/mealplanner/venv/bin/pip install -r /opt/mealplanner/requirements.txt
 install -d -o mealplanner -g mealplanner /var/lib/mealplanner
+bash /opt/mealplanner/install/setup-postgres.sh
 msg_ok "Installed Meal Planner"
 
 msg_info "Creating Service"
 cat <<'UNIT' >/etc/systemd/system/mealplanner.service
 [Unit]
 Description=Meal Planner
-After=network.target
+After=network.target postgresql.service
+Requires=postgresql.service
 
 [Service]
 User=mealplanner
 WorkingDirectory=/opt/mealplanner
-Environment=DATA_DIR=/var/lib/mealplanner
-ExecStart=/opt/mealplanner/venv/bin/gunicorn -b 0.0.0.0:8080 -w 1 --threads 4 app:app
+EnvironmentFile=/etc/mealplanner.env
+ExecStart=/opt/mealplanner/venv/bin/gunicorn -w 1 --threads 4 app:app
 Restart=on-failure
 
 [Install]

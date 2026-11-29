@@ -1,2 +1,6 @@
 flask>=3.0,<4
 gunicorn>=22
+psycopg[binary]>=3.2,<4
+argon2-cffi>=23.1,<26
+cryptography>=42,<47
+PyJWT[crypto]>=2.8,<3

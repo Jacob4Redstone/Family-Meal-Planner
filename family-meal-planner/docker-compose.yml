@@ -3,9 +3,30 @@ services:
     build: .
     container_name: mealplanner
     restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://mealplanner:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/mealplanner
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16
+    container_name: mealplanner-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mealplanner
+      POSTGRES_USER: mealplanner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
-      - mealplanner-data:/data
+      - mealplanner-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mealplanner -d mealplanner"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
 volumes:
-  mealplanner-data:
+  mealplanner-postgres-data:

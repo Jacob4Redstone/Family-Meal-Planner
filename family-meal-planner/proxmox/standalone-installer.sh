@@ -33,7 +33,7 @@ echo -e "\n  ${GN}${APP}${CL} - family meal planner\n"
 if [[ "${1:-}" == "update" ]]; then
   : "${CTID:?Set CTID=<container id> to update}"
   msg_info "Updating ${APP} in CT ${CTID}"
-  pct exec "$CTID" -- bash -c 'git -C /opt/mealplanner-repo pull --ff-only && /opt/mealplanner/venv/bin/pip install -q -r /opt/mealplanner/requirements.txt && systemctl restart mealplanner'
+  pct exec "$CTID" -- bash -c 'git -C /opt/mealplanner-repo pull --ff-only && /opt/mealplanner/venv/bin/pip install -q -r /opt/mealplanner/requirements.txt && bash /opt/mealplanner/install/setup-postgres.sh && systemctl restart mealplanner'
   msg_ok "Updated"
   exit 0
 fi
@@ -78,7 +78,7 @@ INSTALL="$(mktemp)"
 set -Eeuo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq python3 python3-venv git ca-certificates >/dev/null
+apt-get install -y -qq python3 python3-venv git ca-certificates postgresql openssl >/dev/null
 useradd --system --home /opt/mealplanner --shell /usr/sbin/nologin mealplanner || true
 rm -rf /opt/mealplanner /opt/mealplanner-repo
 git clone -q --depth 1 --branch "$BRANCH" "$REPO" /opt/mealplanner-repo
@@ -88,16 +88,18 @@ ln -sfn "$APPDIR" /opt/mealplanner
 python3 -m venv /opt/mealplanner/venv
 /opt/mealplanner/venv/bin/pip install -q -r /opt/mealplanner/requirements.txt
 install -d -o mealplanner -g mealplanner /var/lib/mealplanner
+bash /opt/mealplanner/install/setup-postgres.sh
 cat >/etc/systemd/system/mealplanner.service <<'UNIT'
 [Unit]
 Description=Meal Planner
-After=network.target
+After=network.target postgresql.service
+Requires=postgresql.service
 
 [Service]
 User=mealplanner
 WorkingDirectory=/opt/mealplanner
-Environment=DATA_DIR=/var/lib/mealplanner
-ExecStart=/opt/mealplanner/venv/bin/gunicorn -b 0.0.0.0:8080 -w 1 --threads 4 app:app
+EnvironmentFile=/etc/mealplanner.env
+ExecStart=/opt/mealplanner/venv/bin/gunicorn -w 1 --threads 4 app:app
 Restart=on-failure
 NoNewPrivileges=true
 

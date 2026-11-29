@@ -35,6 +35,7 @@ function update_script() {
   msg_info "Updating ${APP}"
   $STD git -C /opt/mealplanner-repo pull --ff-only
   $STD /opt/mealplanner/venv/bin/pip install -r /opt/mealplanner/requirements.txt
+  $STD bash /opt/mealplanner/install/setup-postgres.sh
   msg_ok "Updated ${APP}"
 
   msg_info "Starting Service"

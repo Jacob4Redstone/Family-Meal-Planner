@@ -2,44 +2,51 @@
 import os
 import random
 import re
+import secrets
 import sqlite3
 from datetime import date, timedelta
 
-from flask import Flask, Response, abort, g, jsonify, request
+from argon2 import PasswordHasher
+import click
+from flask import Flask, Response, abort, g, jsonify, redirect, request, session
+from psycopg import IntegrityError
 from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
 
-DATA_DIR = os.environ.get("DATA_DIR", os.path.join(os.path.dirname(__file__), "data"))
+from accounts import EMAIL_RE, bp as accounts_bp
+from database import connect, initialize
+from security import hash_password, require_cloudflare_access
+
 GAP_DAYS = int(os.environ.get("GAP_DAYS", "21"))  # a meal may not repeat within this many days
-os.makedirs(DATA_DIR, exist_ok=True)
-DB_PATH = os.path.join(DATA_DIR, "mealplanner.db")
-
 app = Flask(__name__, static_folder="static", static_url_path="/static")
-
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS meals(
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL,
-  category TEXT NOT NULL DEFAULT '',
-  leftovers INTEGER NOT NULL DEFAULT 0,
-  ingredients TEXT NOT NULL DEFAULT ''          -- one ingredient per line
-);
-CREATE UNIQUE INDEX IF NOT EXISTS meals_name ON meals(name COLLATE NOCASE);
-CREATE TABLE IF NOT EXISTS plan(
-  day TEXT PRIMARY KEY,                         -- YYYY-MM-DD
-  kind TEXT NOT NULL,                           -- meal | leftover | custom
-  meal_id INTEGER,                              -- the meal (or the meal the leftovers come from)
-  label TEXT NOT NULL DEFAULT ''                -- name snapshot / free text
-);
-"""
-with sqlite3.connect(DB_PATH) as _c:
-    _c.executescript(SCHEMA)
+secret_key = os.environ.get("APP_SECRET_KEY")
+if not secret_key or len(secret_key) < 32 or secret_key.startswith("replace-"):
+    raise RuntimeError("Set APP_SECRET_KEY to a random secret of at least 32 characters.")
+app.config.update(
+    SECRET_KEY=secret_key,
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "true").lower() == "true",
+    SESSION_COOKIE_SAMESITE="Lax",
+    PERMANENT_SESSION_LIFETIME=timedelta(days=14),
+    MAX_CONTENT_LENGTH=2 * 1024 * 1024,
+    TURNSTILE_SITE_KEY=os.environ.get("TURNSTILE_SITE_KEY", ""),
+    TURNSTILE_SECRET_KEY=os.environ.get("TURNSTILE_SECRET_KEY", ""),
+    PUBLIC_BASE_URL=os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
+    or "https://" + os.environ.get("APP_HOST", "localhost"),
+    DUMMY_PASSWORD_HASH=PasswordHasher().hash(secrets.token_urlsafe(24)),
+)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+initialize()
+app.register_blueprint(accounts_bp)
 
 
 def db():
     if "db" not in g:
-        g.db = sqlite3.connect(DB_PATH)
-        g.db.row_factory = sqlite3.Row
+        g.db = connect()
     return g.db
+
+
+app.extensions["get_db"] = db
 
 
 @app.teardown_appcontext
@@ -52,6 +59,101 @@ def _close(_exc):
 @app.errorhandler(HTTPException)
 def _err(e):
     return jsonify(error=e.description), e.code
+
+
+@app.after_request
+def security_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; "
+        "form-action 'self'; "
+        "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; "
+        "style-src 'self' 'unsafe-inline'; frame-src https://challenges.cloudflare.com; "
+        "connect-src 'self' https://challenges.cloudflare.com; img-src 'self' data:"
+    )
+    if request.path.startswith(("/auth", "/admin", "/api/auth")):
+        response.headers["Cache-Control"] = "no-store"
+    if request.is_secure:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    return response
+
+
+@app.before_request
+def authenticate_api_request():
+    if request.path == "/admin" or request.path.startswith("/api/admin/"):
+        require_cloudflare_access()
+    if not request.path.startswith("/api/"):
+        return
+    unsafe = request.method not in ("GET", "HEAD", "OPTIONS")
+    if unsafe:
+        supplied = request.headers.get("X-CSRF-Token", "")
+        expected = session.get("csrf_token", "")
+        if not supplied or not expected or not secrets.compare_digest(supplied, expected):
+            abort(400, "Invalid or missing CSRF token.")
+
+    public = (
+        request.path in {
+            "/api/auth/config",
+            "/api/auth/csrf",
+            "/api/auth/register",
+            "/api/auth/resend-verification",
+            "/api/auth/verify",
+            "/api/auth/login",
+            "/api/auth/password-reset/request",
+            "/api/auth/password-reset/complete",
+        }
+    )
+    if public:
+        return
+
+    user_id = session.get("user_id")
+    if not user_id:
+        abort(401, "Please sign in.")
+    user = db().execute(
+        "SELECT id, email, email_verified, is_admin, auth_version, personal_workspace_id "
+        "FROM users WHERE id=?",
+        (user_id,),
+    ).fetchone()
+    if (
+        not user
+        or not user["email_verified"]
+        or user["auth_version"] != session.get("auth_version")
+    ):
+        session.clear()
+        abort(401, "Please sign in again.")
+    g.user = user
+
+    workspace_exempt = {
+        "/api/auth/logout",
+        "/api/auth/me",
+        "/api/families",
+        "/api/families/invites/accept",
+        "/api/admin/smtp",
+        "/api/admin/smtp/test",
+    }
+    if request.path in workspace_exempt:
+        return
+    raw_workspace_id = request.headers.get("X-Workspace-ID") or request.args.get("workspace_id")
+    try:
+        workspace_id = int(raw_workspace_id)
+    except (TypeError, ValueError):
+        abort(400, "Select a planner workspace.")
+    allowed = db().execute(
+        """
+        SELECT w.id FROM workspaces w
+        LEFT JOIN users u ON u.personal_workspace_id=w.id AND u.id=?
+        LEFT JOIN families f ON f.workspace_id=w.id
+        LEFT JOIN family_memberships fm ON fm.family_id=f.id AND fm.user_id=?
+        WHERE w.id=? AND (u.id IS NOT NULL OR fm.user_id IS NOT NULL)
+        """,
+        (user_id, user_id, workspace_id),
+    ).fetchone()
+    if not allowed:
+        abort(403, "You cannot access that planner workspace.")
+    g.workspace_id = workspace_id
 
 
 # ---------------------------------------------------------------- meals
@@ -71,19 +173,33 @@ def clean_ingredient(s):
 
 
 def clean_meal(d):
-    name = (d.get("name") or "").strip()
+    if not isinstance(d, dict):
+        abort(400, "Invalid meal.")
+    raw_name = d.get("name") or ""
+    category = d.get("category") or ""
+    leftovers = d.get("leftovers", False)
+    if not isinstance(raw_name, str) or not isinstance(category, str):
+        abort(400, "Invalid meal.")
+    if not isinstance(leftovers, (bool, int)) or leftovers not in (False, True, 0, 1):
+        abort(400, "Invalid meal.")
+    name = raw_name.strip()
     if not name:
         abort(400, "A meal needs a name.")
     ing = d.get("ingredients") or []
     if isinstance(ing, str):
         ing = ing.split("\n")
+    if not isinstance(ing, list) or any(not isinstance(item, str) for item in ing):
+        abort(400, "Invalid ingredients.")
     ing = [i for i in (clean_ingredient(x) for x in ing) if i]
-    return name[:120], (d.get("category") or "").strip()[:60], int(bool(d.get("leftovers"))), "\n".join(ing)
+    return name[:120], category.strip()[:60], int(bool(leftovers)), "\n".join(ing)
 
 
 @app.get("/api/meals")
 def list_meals():
-    rows = db().execute("SELECT * FROM meals ORDER BY name COLLATE NOCASE").fetchall()
+    rows = db().execute(
+        "SELECT * FROM meals WHERE workspace_id=? ORDER BY name",
+        (g.workspace_id,),
+    ).fetchall()
     return jsonify([meal_dict(r) for r in rows])
 
 
@@ -91,27 +207,43 @@ def list_meals():
 def add_meal():
     vals = clean_meal(request.get_json(silent=True) or {})
     try:
-        cur = db().execute("INSERT INTO meals(name,category,leftovers,ingredients) VALUES (?,?,?,?)", vals)
+        cur = db().execute(
+            "INSERT INTO meals(workspace_id,name,category,leftovers,ingredients) "
+            "VALUES (?,?,?,?,?) RETURNING id",
+            (g.workspace_id, *vals),
+        )
+        meal_id = cur.fetchone()["id"]
         db().commit()
-    except sqlite3.IntegrityError:
+    except IntegrityError:
+        db().rollback()
         abort(409, "A meal with this name already exists.")
-    return jsonify(id=cur.lastrowid), 201
+    return jsonify(id=meal_id), 201
 
 
 @app.put("/api/meals/<int:mid>")
 def edit_meal(mid):
     vals = clean_meal(request.get_json(silent=True) or {})
     try:
-        db().execute("UPDATE meals SET name=?,category=?,leftovers=?,ingredients=? WHERE id=?", (*vals, mid))
+        cursor = db().execute(
+            "UPDATE meals SET name=?,category=?,leftovers=?,ingredients=? "
+            "WHERE workspace_id=? AND id=?",
+            (*vals, g.workspace_id, mid),
+        )
+        if not cursor.rowcount:
+            abort(404, "Meal not found.")
         db().commit()
-    except sqlite3.IntegrityError:
+    except IntegrityError:
+        db().rollback()
         abort(409, "A meal with this name already exists.")
     return jsonify(ok=True)
 
 
 @app.delete("/api/meals/<int:mid>")
 def delete_meal(mid):
-    db().execute("DELETE FROM meals WHERE id=?", (mid,))
+    db().execute(
+        "DELETE FROM meals WHERE workspace_id=? AND id=?",
+        (g.workspace_id, mid),
+    )
     db().commit()
     return jsonify(ok=True)
 
@@ -152,7 +284,10 @@ def parse_import(text):
 
 @app.get("/api/meals/export")
 def export_meals():
-    rows = db().execute("SELECT * FROM meals ORDER BY name COLLATE NOCASE").fetchall()
+    rows = db().execute(
+        "SELECT * FROM meals WHERE workspace_id=? ORDER BY name",
+        (g.workspace_id,),
+    ).fetchall()
     blocks = []
     for r in rows:
         head = f"{r['name']} | {r['category']} | {'yes' if r['leftovers'] else 'no'}"
@@ -165,10 +300,14 @@ def export_meals():
 def import_meals():
     added = skipped = 0
     for m in parse_import(request.get_data(as_text=True)):
-        try:
-            db().execute("INSERT INTO meals(name,category,leftovers,ingredients) VALUES (?,?,?,?)", clean_meal(m))
+        inserted = db().execute(
+            "INSERT INTO meals(workspace_id,name,category,leftovers,ingredients) "
+            "VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING id",
+            (g.workspace_id, *clean_meal(m)),
+        ).fetchone()
+        if inserted:
             added += 1
-        except sqlite3.IntegrityError:
+        else:
             skipped += 1
     db().commit()
     return jsonify(added=added, skipped=skipped)
@@ -188,8 +327,9 @@ def get_plan():
     start, end = parse_day(request.args.get("start")), parse_day(request.args.get("end"))
     rows = db().execute(
         "SELECT p.day, p.kind, p.meal_id, COALESCE(m.name, p.label) AS name, m.category AS category "
-        "FROM plan p LEFT JOIN meals m ON m.id = p.meal_id WHERE p.day BETWEEN ? AND ? ORDER BY p.day",
-        (start.isoformat(), end.isoformat()),
+        "FROM plan p LEFT JOIN meals m ON m.workspace_id=p.workspace_id AND m.id=p.meal_id "
+        "WHERE p.workspace_id=? AND p.day BETWEEN ? AND ? ORDER BY p.day",
+        (g.workspace_id, start.isoformat(), end.isoformat()),
     ).fetchall()
     return jsonify([dict(r) for r in rows])
 
@@ -197,11 +337,16 @@ def get_plan():
 @app.post("/api/plan/clear")
 def clear_plan():
     body = request.get_json(silent=True) or {}
+    if not isinstance(body, dict):
+        abort(400, "Invalid calendar update.")
     c = db()
     if body.get("all") is True:
         if "days" in body:
             abort(400, "Choose either all planned days or specific days to clear.")
-        cleared = c.execute("DELETE FROM plan").rowcount
+        cleared = c.execute(
+            "DELETE FROM plan WHERE workspace_id=?",
+            (g.workspace_id,),
+        ).rowcount
         c.commit()
         return jsonify(cleared=cleared)
 
@@ -214,53 +359,72 @@ def clear_plan():
 
     placeholders = ",".join("?" for _ in selected)
     meals = c.execute(
-        f"SELECT day, meal_id FROM plan WHERE kind='meal' AND day IN ({placeholders})",
-        tuple(selected),
+        f"SELECT day, meal_id FROM plan WHERE workspace_id=? AND kind='meal' "
+        f"AND day IN ({placeholders})",
+        (g.workspace_id, *selected),
     ).fetchall()
     for meal in meals:
         next_day = (parse_day(meal["day"]) + timedelta(days=1)).isoformat()
         if next_day not in selected:
             leftover = c.execute(
-                "SELECT kind, meal_id FROM plan WHERE day=?", (next_day,)
+                "SELECT kind, meal_id FROM plan WHERE workspace_id=? AND day=?",
+                (g.workspace_id, next_day),
             ).fetchone()
             if leftover and leftover["kind"] == "leftover" and leftover["meal_id"] == meal["meal_id"]:
                 selected.add(next_day)
 
     placeholders = ",".join("?" for _ in selected)
     cleared = c.execute(
-        f"DELETE FROM plan WHERE day IN ({placeholders})", tuple(selected)
+        f"DELETE FROM plan WHERE workspace_id=? AND day IN ({placeholders})",
+        (g.workspace_id, *selected),
     ).rowcount
     c.commit()
     return jsonify(cleared=cleared)
 
 
-def apply_plan_day(c, day, kind, meal=None, label=""):
+def apply_plan_day(c, workspace_id, day, kind, meal=None, label=""):
     next_day = (date.fromisoformat(day) + timedelta(days=1)).isoformat()
-    old = c.execute("SELECT kind, meal_id FROM plan WHERE day=?", (day,)).fetchone()
+    old = c.execute(
+        "SELECT kind, meal_id FROM plan WHERE workspace_id=? AND day=?",
+        (workspace_id, day),
+    ).fetchone()
     if old and old["kind"] == "meal":
         next_entry = c.execute(
-            "SELECT kind, meal_id FROM plan WHERE day=?", (next_day,)
+            "SELECT kind, meal_id FROM plan WHERE workspace_id=? AND day=?",
+            (workspace_id, next_day),
         ).fetchone()
         if next_entry and next_entry["kind"] == "leftover" and next_entry["meal_id"] == old["meal_id"]:
-            c.execute("DELETE FROM plan WHERE day=?", (next_day,))
+            c.execute(
+                "DELETE FROM plan WHERE workspace_id=? AND day=?",
+                (workspace_id, next_day),
+            )
 
     if kind == "custom" and label.strip():
         c.execute(
-            "INSERT OR REPLACE INTO plan (day, kind, meal_id, label) VALUES (?,?,?,?)",
-            (day, "custom", None, label.strip()[:80]),
+            "INSERT INTO plan (workspace_id, day, kind, meal_id, label) "
+            "VALUES (?,?,?,?,?) ON CONFLICT (workspace_id, day) DO UPDATE SET "
+            "kind=EXCLUDED.kind, meal_id=EXCLUDED.meal_id, label=EXCLUDED.label",
+            (workspace_id, day, "custom", None, label.strip()[:80]),
         )
     elif kind in ("meal", "leftover"):
         c.execute(
-            "INSERT OR REPLACE INTO plan (day, kind, meal_id, label) VALUES (?,?,?,?)",
-            (day, kind, meal["id"], meal["name"]),
+            "INSERT INTO plan (workspace_id, day, kind, meal_id, label) "
+            "VALUES (?,?,?,?,?) ON CONFLICT (workspace_id, day) DO UPDATE SET "
+            "kind=EXCLUDED.kind, meal_id=EXCLUDED.meal_id, label=EXCLUDED.label",
+            (workspace_id, day, kind, meal["id"], meal["name"]),
         )
         if kind == "meal" and meal["leftovers"]:
             c.execute(
-                "INSERT OR REPLACE INTO plan (day, kind, meal_id, label) VALUES (?,?,?,?)",
-                (next_day, "leftover", meal["id"], meal["name"]),
+                "INSERT INTO plan (workspace_id, day, kind, meal_id, label) "
+                "VALUES (?,?,?,?,?) ON CONFLICT (workspace_id, day) DO UPDATE SET "
+                "kind=EXCLUDED.kind, meal_id=EXCLUDED.meal_id, label=EXCLUDED.label",
+                (workspace_id, next_day, "leftover", meal["id"], meal["name"]),
             )
     else:
-        c.execute("DELETE FROM plan WHERE day=?", (day,))
+        c.execute(
+            "DELETE FROM plan WHERE workspace_id=? AND day=?",
+            (workspace_id, day),
+        )
 
 
 @app.post("/api/plan/bulk")
@@ -281,7 +445,10 @@ def bulk_plan():
     c = db()
     meal = None
     if kind in ("meal", "leftover"):
-        meal = c.execute("SELECT * FROM meals WHERE id=?", (body.get("meal_id"),)).fetchone()
+        meal = c.execute(
+            "SELECT * FROM meals WHERE workspace_id=? AND id=?",
+            (g.workspace_id, body.get("meal_id")),
+        ).fetchone()
         if not meal:
             abort(400, "Unknown meal.")
     label = body.get("label") or ""
@@ -291,7 +458,7 @@ def bulk_plan():
         abort(400, "Enter a note, or choose Nothing.")
 
     for day in days:
-        apply_plan_day(c, day, kind, meal, label)
+        apply_plan_day(c, g.workspace_id, day, kind, meal, label)
     c.commit()
     return jsonify(updated=len(days))
 
@@ -300,14 +467,26 @@ def bulk_plan():
 def put_day(day):
     d = parse_day(day)
     body = request.get_json(silent=True) or {}
+    if not isinstance(body, dict):
+        abort(400, "Invalid calendar update.")
     kind = body.get("kind")
+    if kind not in ("meal", "leftover", "custom", "clear"):
+        abort(400, "Choose a plan option.")
+    label = body.get("label") or ""
+    if not isinstance(label, str):
+        abort(400, "Invalid note.")
     c = db()
     meal = None
     if kind in ("meal", "leftover"):
-        meal = c.execute("SELECT * FROM meals WHERE id=?", (body.get("meal_id"),)).fetchone()
+        meal = c.execute(
+            "SELECT * FROM meals WHERE workspace_id=? AND id=?",
+            (g.workspace_id, body.get("meal_id")),
+        ).fetchone()
         if not meal:
             abort(400, "Unknown meal.")
-    apply_plan_day(c, day, kind, meal, body.get("label") or "")
+    if kind == "custom" and not label.strip():
+        abort(400, "Enter a note, or choose Nothing.")
+    apply_plan_day(c, g.workspace_id, day, kind, meal, label)
     c.commit()
     return jsonify(ok=True)
 
@@ -332,13 +511,19 @@ def pick(d, cur, meals):
 
 def generate(start, end, replace):
     c = db()
-    meals = {r["id"]: dict(r) for r in c.execute("SELECT * FROM meals")}
+    meals = {
+        r["id"]: dict(r)
+        for r in c.execute("SELECT * FROM meals WHERE workspace_id=?", (g.workspace_id,))
+    }
     if not meals:
         abort(400, "Add some meals first.")
     lo, hi = start - timedelta(GAP_DAYS), end + timedelta(GAP_DAYS + 1)
     cur = {
         date.fromisoformat(r["day"]): dict(r)
-        for r in c.execute("SELECT * FROM plan WHERE day BETWEEN ? AND ?", (lo.isoformat(), hi.isoformat()))
+        for r in c.execute(
+            "SELECT * FROM plan WHERE workspace_id=? AND day BETWEEN ? AND ?",
+            (g.workspace_id, lo.isoformat(), hi.isoformat()),
+        )
     }
     after = end + timedelta(1)
     old_last = cur.get(end)
@@ -374,11 +559,16 @@ def generate(start, end, replace):
         if m and m["leftovers"]:
             cur[after] = written[after] = {"kind": "leftover", "meal_id": m["id"], "label": m["name"]}
     if stale and stale not in written:
-        c.execute("DELETE FROM plan WHERE day=?", (stale.isoformat(),))
+        c.execute(
+            "DELETE FROM plan WHERE workspace_id=? AND day=?",
+            (g.workspace_id, stale.isoformat()),
+        )
 
     c.executemany(
-        "INSERT OR REPLACE INTO plan (day, kind, meal_id, label) VALUES (?,?,?,?)",
-        [(k.isoformat(), e["kind"], e["meal_id"], e["label"]) for k, e in written.items()],
+        "INSERT INTO plan (workspace_id, day, kind, meal_id, label) VALUES (?,?,?,?,?) "
+        "ON CONFLICT (workspace_id, day) DO UPDATE SET kind=EXCLUDED.kind, "
+        "meal_id=EXCLUDED.meal_id, label=EXCLUDED.label",
+        [(g.workspace_id, k.isoformat(), e["kind"], e["meal_id"], e["label"]) for k, e in written.items()],
     )
     c.commit()
     return len([k for k in written if start <= k <= end]), reused
@@ -387,10 +577,15 @@ def generate(start, end, replace):
 @app.post("/api/generate")
 def api_generate():
     body = request.get_json(silent=True) or {}
+    if not isinstance(body, dict):
+        abort(400, "Invalid calendar update.")
     start, end = parse_day(body.get("start")), parse_day(body.get("end"))
     if end < start or (end - start).days > 62:
         abort(400, "Choose a range of up to two months.")
-    planned, reused = generate(start, end, bool(body.get("replace")))
+    replace = body.get("replace", False)
+    if not isinstance(replace, bool):
+        abort(400, "Invalid calendar update.")
+    planned, reused = generate(start, end, replace)
     return jsonify(planned=planned, reused=reused)
 
 
@@ -439,8 +634,9 @@ def shopping():
     we = ws + timedelta(6)
     rows = db().execute(
         "SELECT m.name, m.ingredients FROM plan p JOIN meals m ON m.id = p.meal_id "
-        "WHERE p.kind='meal' AND p.day BETWEEN ? AND ? ORDER BY p.day",
-        (ws.isoformat(), we.isoformat()),
+        "WHERE p.workspace_id=? AND m.workspace_id=p.workspace_id AND p.kind='meal' "
+        "AND p.day BETWEEN ? AND ? ORDER BY p.day",
+        (g.workspace_id, ws.isoformat(), we.isoformat()),
     ).fetchall()  # leftover days are kind='leftover' and never contribute
     items, names = {}, []
     for r in rows:
@@ -464,13 +660,167 @@ def shopping():
             parts.append(f"×{it['plain']}")
         out.append({"key": it["key"], "name": it["name"], "amount": " + ".join(parts).replace("+ + ", "+ ")})
     out.sort(key=lambda i: i["name"].lower())
+    checked = {
+        row["item_key"]
+        for row in db().execute(
+            "SELECT item_key FROM shopping_checks WHERE workspace_id=? AND week_start=? AND checked=TRUE",
+            (g.workspace_id, ws.isoformat()),
+        )
+    }
+    for item in out:
+        item["checked"] = item["key"] in checked
     return jsonify(start=ws.isoformat(), end=we.isoformat(), meals=names, items=out)
+
+
+@app.put("/api/shopping/checks")
+def update_shopping_check():
+    body = request.get_json(silent=True) or {}
+    if not isinstance(body, dict):
+        abort(400, "Invalid shopping check.")
+    week_start = parse_day(body.get("week"))
+    week_start -= timedelta(week_start.weekday())
+    item_key = body.get("key")
+    checked = body.get("checked")
+    if not isinstance(item_key, str) or not item_key or len(item_key) > 200:
+        abort(400, "Invalid shopping item.")
+    if not isinstance(checked, bool):
+        abort(400, "Invalid shopping check.")
+    if checked:
+        db().execute(
+            "INSERT INTO shopping_checks (workspace_id, week_start, item_key, checked) "
+            "VALUES (?, ?, ?, TRUE) ON CONFLICT (workspace_id, week_start, item_key) "
+            "DO UPDATE SET checked=TRUE, updated_at=NOW()",
+            (g.workspace_id, week_start.isoformat(), item_key),
+        )
+    else:
+        db().execute(
+            "DELETE FROM shopping_checks WHERE workspace_id=? AND week_start=? AND item_key=?",
+            (g.workspace_id, week_start.isoformat(), item_key),
+        )
+    db().commit()
+    return jsonify(ok=True)
 
 
 @app.get("/")
 def index():
+    if not session.get("user_id"):
+        return redirect("/auth")
     return app.send_static_file("index.html")
 
 
+@app.get("/auth")
+def auth_page():
+    return app.send_static_file("auth.html")
+
+
+@app.get("/admin")
+def admin_page():
+    user_id = session.get("user_id")
+    if not user_id:
+        return redirect("/auth")
+    user = db().execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
+    if not user or not user["is_admin"]:
+        abort(403, "Administrator access required.")
+    return app.send_static_file("admin.html")
+
+
+@app.cli.command("create-admin")
+@click.option("--email", prompt=True)
+def create_admin(email):
+    """Create the initial verified application administrator."""
+    email = email.strip().lower()
+    if not EMAIL_RE.fullmatch(email):
+        raise click.ClickException("Enter a valid email address.")
+    password = click.prompt("Password", hide_input=True, confirmation_prompt=True)
+    password_hash = hash_password(password)
+    connection = db()
+    try:
+        user = connection.execute(
+            "INSERT INTO users (email, password_hash, email_verified, is_admin) "
+            "VALUES (?, ?, TRUE, TRUE) RETURNING id",
+            (email, password_hash),
+        ).fetchone()
+        workspace = connection.execute(
+            "INSERT INTO workspaces (kind, name) VALUES ('personal', ?) RETURNING id",
+            (email.split("@", 1)[0][:80],),
+        ).fetchone()
+        connection.execute(
+            "UPDATE users SET personal_workspace_id=? WHERE id=?",
+            (workspace["id"], user["id"]),
+        )
+        connection.commit()
+    except IntegrityError as exc:
+        connection.rollback()
+        raise click.ClickException("An account with that email already exists.") from exc
+    click.echo(f"Administrator account created for {email}.")
+
+
+@app.cli.command("import-sqlite")
+@click.argument("sqlite_path", type=click.Path(exists=True, dir_okay=False))
+@click.option("--email", required=True, help="Verified administrator to receive the legacy data.")
+def import_sqlite(sqlite_path, email):
+    """Import the legacy SQLite planner into an administrator's personal workspace."""
+    email = email.strip().lower()
+    connection = db()
+    admin = connection.execute(
+        "SELECT id, personal_workspace_id FROM users WHERE email=? AND is_admin=TRUE",
+        (email,),
+    ).fetchone()
+    if not admin:
+        raise click.ClickException("Create the administrator account before importing data.")
+    if connection.execute(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE id<>?)",
+        (admin["id"],),
+    ).fetchone()["exists"]:
+        raise click.ClickException("Import legacy data before allowing other accounts to register.")
+    if connection.execute(
+        "SELECT EXISTS (SELECT 1 FROM meals WHERE workspace_id=?) "
+        "OR EXISTS (SELECT 1 FROM plan WHERE workspace_id=?) AS has_data",
+        (admin["personal_workspace_id"], admin["personal_workspace_id"]),
+    ).fetchone()["has_data"]:
+        raise click.ClickException("The administrator's personal planner is not empty.")
+    legacy = sqlite3.connect(sqlite_path)
+    legacy.row_factory = sqlite3.Row
+    try:
+        meals = legacy.execute(
+            "SELECT id, name, category, leftovers, ingredients FROM meals ORDER BY id"
+        ).fetchall()
+        plans = legacy.execute(
+            "SELECT day, kind, meal_id, label FROM plan ORDER BY day"
+        ).fetchall()
+    except sqlite3.Error as exc:
+        raise click.ClickException(f"Could not read the legacy SQLite database: {exc}") from exc
+    finally:
+        legacy.close()
+    workspace_id = admin["personal_workspace_id"]
+    try:
+        connection.executemany(
+            "INSERT INTO meals (id, workspace_id, name, category, leftovers, ingredients) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                (row["id"], workspace_id, row["name"], row["category"],
+                 row["leftovers"], row["ingredients"])
+                for row in meals
+            ],
+        )
+        connection.executemany(
+            "INSERT INTO plan (workspace_id, day, kind, meal_id, label) "
+            "VALUES (?, ?, ?, ?, ?)",
+            [
+                (workspace_id, row["day"], row["kind"], row["meal_id"], row["label"])
+                for row in plans
+            ],
+        )
+        connection.execute(
+            "SELECT setval(pg_get_serial_sequence('meals', 'id'), "
+            "COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM meals"
+        )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    click.echo(f"Imported {len(meals)} meals and {len(plans)} calendar entries.")
+
+
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "8080")))
+    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", "8080")))

@@ -44,6 +44,7 @@ h2.title{font:700 clamp(1.7rem,5vw,2.7rem)/1.1 var(--serif);margin:0 .5rem 0 0}
 .today .dn{color:var(--today);text-decoration:underline;text-underline-offset:3px}
 .meal{font-size:.9rem;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
 .cat{font-size:.72rem;color:var(--muted)}
+.holiday{margin:.12rem 0 .25rem;color:var(--danger);font-size:.72rem;font-weight:700;line-height:1.15}
 .day.leftover{background:repeating-linear-gradient(135deg,var(--stripe) 0 6px,var(--card) 6px 12px)}
 .day.leftover .meal{font-weight:400;font-style:italic}
 .day.custom .meal{font-weight:400}
@@ -362,8 +363,12 @@ const translations={
     clearSelected:'Ryd valgte',clearAll:'Ryd hele kalenderen',print:'Udskriv',copy:'Kopiér',
     mon:'Man',tue:'Tir',wed:'Ons',thu:'Tor',fri:'Fre',sat:'Lør',sun:'Søn',
     selectHint:'Vælg kalenderdage, og anvend derefter en planmulighed eller ryd dem.',
-    calendarHint:'Vælg en dag for at ændre den. Stribede dage er rester og indgår ikke på indkøbslisten.',
+    calendarHint:'Vælg en dag for at ændre den. Danske helligdage og mærkedage er markeret. Stribede dage er rester og indgår ikke på indkøbslisten.',
     weekShoppingTitle:'Uge {week} · Indkøbsliste',leftoversFrom:'Rester fra {name}',
+    holidayNewYear:'Nytårsdag',holidayMaundyThursday:'Skærtorsdag',holidayGoodFriday:'Langfredag',
+    holidayEasterSunday:'Påskedag',holidayEasterMonday:'2. påskedag',holidayAscension:'Kristi himmelfartsdag',
+    holidayWhitSunday:'Pinsedag',holidayWhitMonday:'2. pinsedag',holidayChristmasEve:'Juleaften',
+    holidayChristmasDay:'Juledag',holidayBoxingDay:'2. juledag',holidayNewYearsEve:'Nytårsaften',
     chooseOption:'Vælg en mulighed…',mealType:'Et måltid',leftoverType:'Rester',noteType:'En note (f.eks. spisning ude)',nothing:'Intet',
     planForDay:'Plan for denne dag',applyToSelected:'Anvend på alle valgte dage',updateSelectedOne:'Opdatér 1 valgt dag',updateSelectedMany:'Opdatér {count} valgte dage',
     meal:'Måltid',leftoverFromLabel:'Rester fra',note:'Note',mealPlaceholder:'Begynd at skrive et måltid',
@@ -425,8 +430,12 @@ const translations={
     clearSelected:'Clear selected',clearAll:'Clear all',print:'Print',copy:'Copy',
     mon:'Mon',tue:'Tue',wed:'Wed',thu:'Thu',fri:'Fri',sat:'Sat',sun:'Sun',
     selectHint:'Choose calendar days, then apply a plan option or clear them.',
-    calendarHint:'Select a day to change it. Striped days are leftovers and add nothing to the shopping list.',
+    calendarHint:'Select a day to change it. Danish public holidays and seasonal dates are marked. Striped days are leftovers and add nothing to the shopping list.',
     weekShoppingTitle:'Week {week} · Shopping list',leftoversFrom:'Leftovers from {name}',
+    holidayNewYear:'New Year’s Day',holidayMaundyThursday:'Maundy Thursday',holidayGoodFriday:'Good Friday',
+    holidayEasterSunday:'Easter Sunday',holidayEasterMonday:'Easter Monday',holidayAscension:'Ascension Day',
+    holidayWhitSunday:'Whit Sunday',holidayWhitMonday:'Whit Monday',holidayChristmasEve:'Christmas Eve',
+    holidayChristmasDay:'Christmas Day',holidayBoxingDay:'Second Day of Christmas',holidayNewYearsEve:'New Year’s Eve',
     chooseOption:'Choose an option…',mealType:'A meal',leftoverType:'Leftovers',noteType:'A note (for example, eating out)',nothing:'Nothing',
     planForDay:'Plan for this day',applyToSelected:'Apply to all selected days',updateSelectedOne:'Update 1 selected day',updateSelectedMany:'Update {count} selected days',
     meal:'Meal',leftoverFromLabel:'Leftovers from',note:'Note',mealPlaceholder:'Start typing a meal name',
@@ -516,6 +525,31 @@ const addDays=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
 const monday=d=>addDays(d,-((d.getDay()+6)%7));
 const short=d=>d.toLocaleDateString(locale(),{day:'numeric',month:'short'});
 function isoWeek(d){const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));t.setUTCDate(t.getUTCDate()+4-(t.getUTCDay()||7));return Math.ceil(((t-Date.UTC(t.getUTCFullYear(),0,1))/864e5+1)/7)}
+function easterSunday(year){
+  const a=year%19,b=Math.floor(year/100),c=year%100,d=Math.floor(b/4),e=b%4;
+  const f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30;
+  const i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451);
+  const month=Math.floor((h+l-7*m+114)/31),day=(h+l-7*m+114)%31+1;
+  return new Date(year,month-1,day);
+}
+function danishHolidays(year){
+  const easter=easterSunday(year);
+  const dates=[
+    [new Date(year,0,1),'holidayNewYear'],
+    [addDays(easter,-3),'holidayMaundyThursday'],
+    [addDays(easter,-2),'holidayGoodFriday'],
+    [easter,'holidayEasterSunday'],
+    [addDays(easter,1),'holidayEasterMonday'],
+    [addDays(easter,39),'holidayAscension'],
+    [addDays(easter,49),'holidayWhitSunday'],
+    [addDays(easter,50),'holidayWhitMonday'],
+    [new Date(year,11,24),'holidayChristmasEve'],
+    [new Date(year,11,25),'holidayChristmasDay'],
+    [new Date(year,11,26),'holidayBoxingDay'],
+    [new Date(year,11,31),'holidayNewYearsEve']
+  ];
+  return new Map(dates.map(([date,key])=>[iso(date),key]));
+}
 async function api(path,opt={}){
   const headers={'Content-Type':'application/json'};
   if(csrfToken)headers['X-CSRF-Token']=csrfToken;
@@ -606,6 +640,7 @@ async function loadMeals(){
 /* ---------- calendar ---------- */
 async function renderCalendar(){
   const y=cur.getFullYear(),m=cur.getMonth();
+  const holidays=danishHolidays(y);
   $('#monthTitle').textContent=cur.toLocaleDateString(locale(),{month:'long',year:'numeric'});
   const start=monday(new Date(y,m,1)),end=addDays(monday(new Date(y,m+1,0)),6);
   const rows=await api(`/plan?start=${iso(start)}&end=${iso(end)}`);
@@ -621,7 +656,9 @@ async function renderCalendar(){
       if(e)body=e.kind==='leftover'?`<div class="meal">${esc(t('leftoversFrom',{name:e.name}))}</div>`
         :`<div class="meal">${esc(e.name)}</div>${e.category?`<div class="cat">${esc(e.category)}</div>`:''}`;
       const selected=selectedDays.has(k),dayLabel=esc(d.toLocaleDateString(locale(),{weekday:'long',day:'numeric',month:'long'}));
-      h+=`<div class="day ${e?e.kind:'empty'}${k===today?' today':''}${selectMode?' selectable':''}${selected?' selected':''}" data-day="${k}" tabindex="0" role="${selectMode?'checkbox':'button'}"${selectMode?` aria-checked="${selected}"`:''} aria-label="${dayLabel}"><div class="dn"><span class="dow">${d.toLocaleDateString(locale(),{weekday:'short'})}</span><span>${d.getDate()}</span></div><div>${body}</div></div>`;
+      const holidayKey=holidays.get(k),holiday=holidayKey?t(holidayKey):'';
+      const holidayMarkup=holiday?`<div class="holiday">${esc(holiday)}</div>`:'';
+      h+=`<div class="day ${e?e.kind:'empty'}${k===today?' today':''}${selectMode?' selectable':''}${selected?' selected':''}" data-day="${k}" tabindex="0" role="${selectMode?'checkbox':'button'}"${selectMode?` aria-checked="${selected}"`:''} aria-label="${dayLabel}${holiday?`, ${esc(holiday)}`:''}"><div class="dn"><span class="dow">${d.toLocaleDateString(locale(),{weekday:'short'})}</span><span>${d.getDate()}</span></div><div>${holidayMarkup}${body}</div></div>`;
     }
     h+='</div>';
   }

@@ -6,6 +6,7 @@ Meals → automatic planning → leftovers → shared weekly shopping lists.
 
 - Danish and English interface, with the language preference saved in the browser.
 - Monthly and weekly planning, manual edits, bulk edits, leftovers, and shopping lists.
+- Danish public holidays and familiar dates, including Easter, Christmas, and New Year's Eve, are marked automatically in the calendar.
 - Email/password accounts with verified email, password reset, and Cloudflare Turnstile signup checks. Google and Microsoft sign-in are supported when configured.
 - Private personal planners and a shared family planner. A user can join one family; its members share meals, calendar, shopping list, and checked-off grocery items. Members can invite and remove other members; the family owner cannot be removed.
 
@@ -137,4 +138,5 @@ The import format's field names remain English, regardless of the interface lang
 - Meals avoid repeats within 21 days where possible; leftovers reserve the next day.
 - Shopping lists run Monday–Sunday, merge matching ingredients, and exclude leftover days.
 - Shopping-list checkmarks are stored per workspace and week, so family members see the same checked items.
+- Calendar holiday markers use Danish dates, follow the selected interface language, and do not alter meal plans or shopping lists.
 - On mobile, each calendar week is displayed as a list of days.

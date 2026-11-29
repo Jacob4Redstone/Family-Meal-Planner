@@ -250,6 +250,7 @@ def _send_provider_verification(connection, pending, email, invite=None):
         email,
         "Verify your Meal Planner account",
         "Verify your email address using this link (valid for 30 minutes):\n\n"
+        "If you don't see this message in your inbox, check your spam or junk folder.\n\n"
         + verification_link,
     )
 
@@ -267,8 +268,8 @@ def _link_provider_identity(connection, provider, subject, email, commit=True):
         connection.execute("UPDATE users SET email_verified=TRUE WHERE id=?", (user["id"],))
     else:
         user = connection.execute(
-            "INSERT INTO users (email, password_hash, email_verified) "
-            "VALUES (?, NULL, TRUE) ON CONFLICT (email) DO NOTHING "
+            "INSERT INTO users (email, password_hash, email_verified, family_setup_completed) "
+            "VALUES (?, NULL, TRUE, FALSE) ON CONFLICT (email) DO NOTHING "
             "RETURNING id, email, auth_version, personal_workspace_id",
             (email,),
         ).fetchone()
@@ -459,6 +460,7 @@ def _send_verification(connection, user):
         user["email"],
         "Verify your Meal Planner account",
         "Verify your email address using this link (valid for 24 hours):\n\n"
+        "If you don't see this message in your inbox, check your spam or junk folder.\n\n"
         + _mail_link("verify", token),
     )
 
@@ -585,7 +587,7 @@ def register():
         abort(400, "CAPTCHA verification failed.")
     password_hash = hash_password(password)
     user = connection.execute(
-        "INSERT INTO users (email, password_hash) VALUES (?, ?) "
+        "INSERT INTO users (email, password_hash, family_setup_completed) VALUES (?, ?, FALSE) "
         "ON CONFLICT (email) DO NOTHING RETURNING id, email",
         (email, password_hash),
     ).fetchone()
@@ -708,7 +710,12 @@ def me():
     if family:
         workspaces.append(dict(family))
     return jsonify(
-        user={"id": user["id"], "email": user["email"], "is_admin": user["is_admin"]},
+        user={
+            "id": user["id"],
+            "email": user["email"],
+            "is_admin": user["is_admin"],
+            "family_setup_completed": user["family_setup_completed"],
+        },
         workspaces=workspaces,
     )
 
@@ -793,8 +800,23 @@ def create_family():
         "INSERT INTO family_memberships (user_id, family_id, role) VALUES (?, ?, 'owner')",
         (g.user["id"], family["id"]),
     )
+    connection.execute(
+        "UPDATE users SET family_setup_completed=TRUE WHERE id=?",
+        (g.user["id"],),
+    )
     connection.commit()
     return jsonify(workspace_id=workspace["id"], family_id=family["id"]), 201
+
+
+@bp.post("/family-setup/complete")
+def complete_family_setup():
+    connection = db()
+    connection.execute(
+        "UPDATE users SET family_setup_completed=TRUE WHERE id=?",
+        (g.user["id"],),
+    )
+    connection.commit()
+    return jsonify(ok=True)
 
 
 @bp.get("/families/members")
@@ -890,6 +912,10 @@ def accept_family_invite():
     connection.execute(
         "INSERT INTO family_memberships (user_id, family_id, role) VALUES (?, ?, 'member')",
         (g.user["id"], invite["family_id"]),
+    )
+    connection.execute(
+        "UPDATE users SET family_setup_completed=TRUE WHERE id=?",
+        (g.user["id"],),
     )
     connection.execute(
         "UPDATE family_invites SET accepted_at=NOW() WHERE id=?",

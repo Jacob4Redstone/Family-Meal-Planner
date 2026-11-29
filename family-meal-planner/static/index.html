@@ -325,7 +325,8 @@ input:hover,select:hover,textarea:hover{border-color:var(--muted)}
 </dialog>
 
 <dialog id="dlgFamily">
-  <h2 data-i18n="familySettingsTitle">Familieindstillinger</h2>
+  <h2 id="familyDialogTitle">Familieindstillinger</h2>
+  <p id="familyIntro" class="hint" data-i18n="familyOnboardingPrompt">Det er valgfrit at oprette en familie. Opret den nu, eller vælg Senere. Når familien er oprettet, kan du invitere andre nu eller senere.</p>
   <p id="familyStatus" class="hint"></p>
   <div id="createFamilyPanel">
     <label class="f" for="familyName" data-i18n="familyName">Familienavn</label>
@@ -333,12 +334,13 @@ input:hover,select:hover,textarea:hover{border-color:var(--muted)}
     <button class="btn primary" id="createFamily" data-i18n="createFamily">Opret familie</button>
   </div>
   <div id="familyPanel" hidden>
+    <p class="hint" data-i18n="inviteNowLater">Du kan invitere familiemedlemmer nu eller senere.</p>
     <label class="f" for="inviteEmail" data-i18n="inviteEmail">Invitér med e-mail</label>
     <div class="toolbar"><input id="inviteEmail" type="email" maxlength="254" style="flex:1;min-width:10rem;width:auto"><button class="btn primary" id="sendInvite" data-i18n="sendInvite">Send invitation</button></div>
     <h3 data-i18n="members">Medlemmer</h3>
     <ul id="familyMembers"></ul>
   </div>
-  <div class="actions"><span class="sp"></span><button class="btn" data-close data-i18n="cancel">Annullér</button></div>
+  <div class="actions"><span class="sp"></span><button class="btn" id="familyClose">Annullér</button></div>
 </dialog>
 
 <div id="toast" role="status"></div>
@@ -351,6 +353,8 @@ const translations={
     appTitle:'Madplanlægger',sections:'Sektioner',calendar:'Kalender',shopping:'Indkøbsliste',meals:'Måltider',language:'Sprog',
     privacy:'Privatliv',dataDeletion:'Sletning af data',
     workspace:'Plan',family:'Familie',admin:'Admin',logout:'Log ud',familySettingsTitle:'Familieindstillinger',
+    familyOnboardingTitle:'Vil du oprette en familie?',familyOnboardingPrompt:'Det er valgfrit at oprette en familie. Opret den nu, eller vælg Senere. Når familien er oprettet, kan du invitere andre nu eller senere.',
+    inviteNowLater:'Du kan invitere familiemedlemmer nu eller senere.',doLater:'Senere',inviteLater:'Invitér senere',
     familyName:'Familienavn',createFamily:'Opret familie',inviteEmail:'Invitér med e-mail',sendInvite:'Send invitation',
     members:'Medlemmer',familyCreated:'Familien er oprettet.',inviteSent:'Invitationen er sendt.',memberRemoved:'Medlemmet er fjernet.',
     familyNameRequired:'Skriv et familienavn.',familyCreateHint:'Opret en familie, eller bed om en invitation.',
@@ -418,6 +422,8 @@ const translations={
     appTitle:'Meal planner',sections:'Sections',calendar:'Calendar',shopping:'Shopping list',meals:'Meals',language:'Language',
     privacy:'Privacy',dataDeletion:'Data deletion',
     workspace:'Planner',family:'Family',admin:'Admin',logout:'Sign out',familySettingsTitle:'Family settings',
+    familyOnboardingTitle:'Would you like to create a family?',familyOnboardingPrompt:'Creating a family is optional. Create one now or choose Later. Once it is created, you can invite people now or later.',
+    inviteNowLater:'You can invite family members now or later.',doLater:'Later',inviteLater:'Invite later',
     familyName:'Family name',createFamily:'Create family',inviteEmail:'Invite by email',sendInvite:'Send invitation',
     members:'Members',familyCreated:'Family created.',inviteSent:'Invitation sent.',memberRemoved:'Member removed.',
     familyNameRequired:'Enter a family name.',familyCreateHint:'Create a family or ask to be invited.',
@@ -517,6 +523,9 @@ function applyStaticLanguage(){
   $$('[data-i18n-aria-label]').forEach(el=>{el.setAttribute('aria-label',t(el.dataset.i18nAriaLabel))});
   $$('[data-i18n-title]').forEach(el=>{el.setAttribute('title',t(el.dataset.i18nTitle))});
   $('#languageSelect').value=language;
+  $('#familyDialogTitle').textContent=t(familyOnboarding?'familyOnboardingTitle':'familySettingsTitle');
+  const family=activeFamily();
+  $('#familyClose').textContent=t(family?'inviteLater':familyOnboarding?'doLater':'cancel');
 }
 const pad=n=>String(n).padStart(2,'0');
 const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -573,7 +582,7 @@ async function api(path,opt={}){
 let tTimer;function toast(msg){const t=$('#toast');t.textContent=msg;t.style.display='block';clearTimeout(tTimer);tTimer=setTimeout(()=>t.style.display='none',4500)}
 const guard=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}};
 
-let csrfToken='',profile=null,workspaceId='',meals=[],cur=new Date(),weekStart=monday(new Date()),plan={},dayKey=null,editId=null,selectMode=false,bulkMode=false,selectedDays=new Set();
+let csrfToken='',profile=null,workspaceId='',meals=[],cur=new Date(),weekStart=monday(new Date()),plan={},dayKey=null,editId=null,selectMode=false,bulkMode=false,selectedDays=new Set(),familyOnboarding=false;
 try{workspaceId=localStorage.getItem('mealplanner-workspace')||''}catch{}
 cur=new Date(cur.getFullYear(),cur.getMonth(),1);
 
@@ -594,9 +603,12 @@ function activeFamily(){
 
 async function refreshFamily(){
   const family=activeFamily();
+  $('#familyIntro').hidden=!!family;
   $('#createFamilyPanel').hidden=!!family;
   $('#familyPanel').hidden=!family;
   $('#familyStatus').textContent=family?family.name:t('familyCreateHint');
+  $('#familyDialogTitle').textContent=t(familyOnboarding?'familyOnboardingTitle':'familySettingsTitle');
+  $('#familyClose').textContent=t(family?'inviteLater':familyOnboarding?'doLater':'cancel');
   $('#familyMembers').replaceChildren();
   if(!family)return;
   const members=await api('/families/members', {workspaceId:family.id});
@@ -697,11 +709,16 @@ $('#workspaceSelect').onchange=guard(async()=>{
   else if(active.id==='v-shopping')await renderShopping();
   else renderMeals();
 });
-$('#familySettings').onclick=guard(async()=>{await refreshFamily();$('#dlgFamily').showModal()});
+$('#familySettings').onclick=guard(async()=>{
+  familyOnboarding=false;
+  await refreshFamily();
+  $('#dlgFamily').showModal();
+});
 $('#createFamily').onclick=guard(async()=>{
   const name=$('#familyName').value.trim();
   if(!name)throw new Error(t('familyNameRequired'));
   const created=await api('/families',{method:'POST',body:{name}});
+  familyOnboarding=false;
   await loadProfile();await refreshFamily();toast(t('familyCreated'));
   workspaceId=String(created.workspace_id);
   $('#workspaceSelect').value=workspaceId;
@@ -709,6 +726,20 @@ $('#createFamily').onclick=guard(async()=>{
   const exportLink=$('a[href^="/api/meals/export"]');
   if(exportLink)exportLink.href='/api/meals/export?workspace_id='+encodeURIComponent(workspaceId);
   await loadMeals();await renderCalendar();
+});
+$('#familyClose').onclick=guard(async()=>{
+  if(!activeFamily()&&!profile.user.family_setup_completed){
+    await api('/family-setup/complete',{method:'POST'});
+    profile.user.family_setup_completed=true;
+  }
+  familyOnboarding=false;
+  $('#dlgFamily').close();
+});
+$('#dlgFamily').addEventListener('cancel',e=>{
+  if(familyOnboarding&&!activeFamily()&&!profile.user.family_setup_completed){
+    e.preventDefault();
+    $('#familyClose').click();
+  }
 });
 $('#sendInvite').onclick=guard(async()=>{
   await api('/families/invites',{method:'POST',body:{email:$('#inviteEmail').value},workspaceId:activeFamily()?.id});
@@ -896,6 +927,11 @@ applyStaticLanguage();updateSelectionControls();
 guard(async()=>{
   csrfToken=(await (await fetch('/api/auth/csrf')).json()).token;
   await loadProfile();await loadMeals();await renderCalendar();
+  if(!profile.user.family_setup_completed&&!activeFamily()){
+    familyOnboarding=true;
+    await refreshFamily();
+    $('#dlgFamily').showModal();
+  }
 })();
 </script>
 <footer class="policy-links"><a href="/privacy" data-i18n="privacy">Privacy</a> · <a href="/data-deletion" data-i18n="dataDeletion">Data deletion</a></footer>

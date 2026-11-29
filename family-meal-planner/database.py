@@ -21,10 +21,12 @@ SCHEMA = (
         is_admin BOOLEAN NOT NULL DEFAULT FALSE,
         auth_version INTEGER NOT NULL DEFAULT 0,
         personal_workspace_id BIGINT REFERENCES workspaces(id),
+        family_setup_completed BOOLEAN NOT NULL DEFAULT TRUE,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
     """,
     "ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS family_setup_completed BOOLEAN NOT NULL DEFAULT TRUE",
     """
     CREATE TABLE IF NOT EXISTS provider_identities (
         provider TEXT NOT NULL CHECK (provider IN ('google', 'microsoft')),

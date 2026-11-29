@@ -124,7 +124,8 @@ def authenticate_api_request():
     if not user_id:
         abort(401, "Please sign in.")
     user = db().execute(
-        "SELECT id, email, email_verified, is_admin, auth_version, personal_workspace_id "
+        "SELECT id, email, email_verified, is_admin, auth_version, personal_workspace_id, "
+        "family_setup_completed "
         "FROM users WHERE id=?",
         (user_id,),
     ).fetchone()
@@ -141,6 +142,7 @@ def authenticate_api_request():
         "/api/auth/logout",
         "/api/auth/me",
         "/api/families",
+        "/api/family-setup/complete",
         "/api/families/invites/accept",
         "/api/admin/smtp",
         "/api/admin/smtp/test",

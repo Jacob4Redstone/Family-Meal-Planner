@@ -9,6 +9,7 @@ Meals → automatic planning → leftovers → shared weekly shopping lists.
 - Danish public holidays and familiar dates, including Easter, Christmas, and New Year's Eve, are marked automatically in the calendar.
 - Email/password accounts with verified email, password reset, and Cloudflare Turnstile signup checks. Google and Microsoft sign-in are supported when configured.
 - Private personal planners and a shared family planner. A user can join one family; its members share meals, calendar, shopping list, and checked-off grocery items. Members can invite and remove other members; the family owner cannot be removed.
+- New accounts start with a personal planner and are prompted once to create an optional family. Members can be invited immediately or later from Family settings.
 
 ### External identity providers
 

@@ -27,12 +27,30 @@ SCHEMA = (
     "ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL",
     """
     CREATE TABLE IF NOT EXISTS provider_identities (
-        provider TEXT NOT NULL CHECK (provider IN ('google', 'apple', 'facebook')),
+        provider TEXT NOT NULL CHECK (provider IN ('google', 'microsoft')),
         subject TEXT NOT NULL,
         user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         PRIMARY KEY (provider, subject)
     )
+    """,
+    """
+    DO $$
+    BEGIN
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conrelid='provider_identities'::regclass
+              AND conname='provider_identities_provider_check'
+              AND pg_get_constraintdef(oid) LIKE '%microsoft%'
+        ) THEN
+            ALTER TABLE provider_identities
+                DROP CONSTRAINT IF EXISTS provider_identities_provider_check;
+            ALTER TABLE provider_identities
+                ADD CONSTRAINT provider_identities_provider_check
+                CHECK (provider IN ('google', 'microsoft', 'apple', 'facebook'));
+        END IF;
+    END;
+    $$
     """,
     """
     CREATE INDEX IF NOT EXISTS provider_identities_by_user
@@ -41,13 +59,31 @@ SCHEMA = (
     """
     CREATE TABLE IF NOT EXISTS pending_provider_logins (
         token_hash TEXT PRIMARY KEY,
-        provider TEXT NOT NULL CHECK (provider IN ('google', 'apple', 'facebook')),
+        provider TEXT NOT NULL CHECK (provider IN ('google', 'microsoft')),
         subject TEXT NOT NULL,
         email TEXT,
         email_token_hash TEXT UNIQUE,
         expires_at TIMESTAMPTZ NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
+    """,
+    """
+    DO $$
+    BEGIN
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conrelid='pending_provider_logins'::regclass
+              AND conname='pending_provider_logins_provider_check'
+              AND pg_get_constraintdef(oid) LIKE '%microsoft%'
+        ) THEN
+            ALTER TABLE pending_provider_logins
+                DROP CONSTRAINT IF EXISTS pending_provider_logins_provider_check;
+            ALTER TABLE pending_provider_logins
+                ADD CONSTRAINT pending_provider_logins_provider_check
+                CHECK (provider IN ('google', 'microsoft', 'apple', 'facebook'));
+        END IF;
+    END;
+    $$
     """,
     """
     CREATE UNIQUE INDEX IF NOT EXISTS users_personal_workspace

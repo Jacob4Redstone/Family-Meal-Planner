@@ -4,11 +4,10 @@ import json
 import re
 import secrets
 import smtplib
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
+import uuid
 
 from flask import Blueprint, abort, current_app, g, jsonify, redirect, request, session
 import jwt
@@ -31,8 +30,7 @@ from security import (
 
 bp = Blueprint("accounts", __name__, url_prefix="/api")
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$")
-PROVIDERS = ("google", "apple", "facebook")
-FACEBOOK_GRAPH_VERSION = "v27.0"
+PROVIDERS = ("google", "microsoft")
 
 
 class ProviderAuthError(Exception):
@@ -94,18 +92,10 @@ def _provider_settings(provider):
             "client_secret": current_app.config["GOOGLE_CLIENT_SECRET"],
         }
         return settings if all(settings.values()) else None
-    if provider == "apple":
+    if provider == "microsoft":
         settings = {
-            "client_id": current_app.config["APPLE_CLIENT_ID"],
-            "team_id": current_app.config["APPLE_TEAM_ID"],
-            "key_id": current_app.config["APPLE_KEY_ID"],
-            "private_key_file": current_app.config["APPLE_PRIVATE_KEY_FILE"],
-        }
-        return settings if all(settings.values()) and Path(settings["private_key_file"]).is_file() else None
-    if provider == "facebook":
-        settings = {
-            "client_id": current_app.config["FACEBOOK_CLIENT_ID"],
-            "client_secret": current_app.config["FACEBOOK_CLIENT_SECRET"],
+            "client_id": current_app.config["MICROSOFT_CLIENT_ID"],
+            "client_secret": current_app.config["MICROSOFT_CLIENT_SECRET"],
         }
         return settings if all(settings.values()) else None
     return None
@@ -135,102 +125,43 @@ def _oauth_request(url, data=None):
     return result
 
 
-def _apple_client_secret(settings):
-    try:
-        private_key = Path(settings["private_key_file"]).read_text(encoding="utf-8")
-    except OSError as exc:
-        raise ProviderAuthError("Apple sign-in is not configured correctly.") from exc
-    now = int(time.time())
-    try:
-        return jwt.encode(
-            {
-                "iss": settings["team_id"],
-                "iat": now,
-                "exp": now + 300,
-                "aud": "https://appleid.apple.com",
-                "sub": settings["client_id"],
-            },
-            private_key,
-            algorithm="ES256",
-            headers={"kid": settings["key_id"]},
-        )
-    except jwt.PyJWTError as exc:
-        raise ProviderAuthError("Apple sign-in is not configured correctly.") from exc
-
-
 def _exchange_provider_code(provider, settings, code, verifier):
     callback = _provider_callback_url(provider)
-    if provider == "facebook":
-        token_data = _oauth_request(
-            "https://graph.facebook.com/"
-            + FACEBOOK_GRAPH_VERSION
-            + "/oauth/access_token?"
-            + urllib.parse.urlencode({
-                "client_id": settings["client_id"],
-                "client_secret": settings["client_secret"],
-                "redirect_uri": callback,
-                "code": code,
-            })
-        )
-        access_token = token_data.get("access_token")
-        if not isinstance(access_token, str) or not access_token:
-            raise ProviderAuthError("Facebook did not return an access token.")
-        debug = _oauth_request(
-            "https://graph.facebook.com/"
-            + FACEBOOK_GRAPH_VERSION
-            + "/debug_token?"
-            + urllib.parse.urlencode({
-                "input_token": access_token,
-                "access_token": settings["client_id"] + "|" + settings["client_secret"],
-            })
-        ).get("data")
-        if (
-            not isinstance(debug, dict)
-            or debug.get("is_valid") is not True
-            or str(debug.get("app_id")) != settings["client_id"]
-        ):
-            raise ProviderAuthError("Facebook returned an invalid access token.")
-        profile = _oauth_request(
-            "https://graph.facebook.com/"
-            + FACEBOOK_GRAPH_VERSION
-            + "/me?"
-            + urllib.parse.urlencode({"fields": "id,email", "access_token": access_token})
-        )
-        if not isinstance(profile.get("id"), str) or profile["id"] != str(debug.get("user_id")):
-            raise ProviderAuthError("Facebook returned an invalid account.")
-        return profile["id"], profile.get("email"), False
-
     data = {
         "grant_type": "authorization_code",
         "code": code,
         "redirect_uri": callback,
         "client_id": settings["client_id"],
+        "client_secret": settings["client_secret"],
+        "code_verifier": verifier,
     }
     if provider == "google":
-        data["client_secret"] = settings["client_secret"]
-        data["code_verifier"] = verifier
         token_data = _oauth_request("https://oauth2.googleapis.com/token", data)
         issuer = "https://accounts.google.com"
         jwks_url = "https://www.googleapis.com/oauth2/v3/certs"
+    elif provider == "microsoft":
+        token_data = _oauth_request(
+            "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+            data,
+        )
+        issuer = None
+        jwks_url = "https://login.microsoftonline.com/common/discovery/v2.0/keys"
     else:
-        data["client_secret"] = _apple_client_secret(settings)
-        token_data = _oauth_request("https://appleid.apple.com/auth/token", data)
-        issuer = "https://appleid.apple.com"
-        jwks_url = "https://appleid.apple.com/auth/keys"
+        raise ProviderAuthError("Unsupported identity provider.")
 
     id_token = token_data.get("id_token")
     if not isinstance(id_token, str) or not id_token:
         raise ProviderAuthError("The identity provider did not return an ID token.")
     try:
         signing_key = PyJWKClient(jwks_url, timeout=10).get_signing_key_from_jwt(id_token)
-        claims = jwt.decode(
-            id_token,
-            signing_key.key,
-            algorithms=["RS256"],
-            audience=settings["client_id"],
-            issuer=issuer,
-            options={"require": ["exp", "iat", "iss", "aud", "sub", "nonce"]},
-        )
+        decode_options = {
+            "algorithms": ["RS256"],
+            "audience": settings["client_id"],
+            "options": {"require": ["exp", "iat", "iss", "aud", "sub", "nonce"]},
+        }
+        if issuer:
+            decode_options["issuer"] = issuer
+        claims = jwt.decode(id_token, signing_key.key, **decode_options)
     except (InvalidTokenError, PyJWKClientError) as exc:
         raise ProviderAuthError("The identity provider returned an invalid ID token.") from exc
     expected_nonce = session.get("_oauth_nonce")
@@ -250,9 +181,23 @@ def _exchange_provider_code(provider, settings, code, verifier):
         )
     ):
         raise ProviderAuthError("The identity provider sign-in could not be verified.")
+    if provider == "microsoft":
+        tenant_id = claims.get("tid")
+        if not isinstance(tenant_id, str):
+            raise ProviderAuthError("Microsoft returned an invalid account.")
+        try:
+            uuid.UUID(tenant_id)
+        except ValueError as exc:
+            raise ProviderAuthError("Microsoft returned an invalid account.") from exc
+        expected_issuer = f"https://login.microsoftonline.com/{tenant_id}/v2.0"
+        if claims.get("iss") != expected_issuer:
+            raise ProviderAuthError("Microsoft returned an invalid account.")
     subject = claims.get("sub")
     email = claims.get("email")
     email_verified = claims.get("email_verified") is True or claims.get("email_verified") == "true"
+    if provider == "microsoft":
+        email = email or claims.get("preferred_username")
+        email_verified = False
     if not isinstance(subject, str) or not subject:
         raise ProviderAuthError("The identity provider returned an invalid account.")
     return subject, email, email_verified
@@ -472,34 +417,24 @@ def provider_start(provider):
         "response_type": "code",
         "state": state,
     }
+    nonce = new_token()
+    verifier = secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(
+        hashlib.sha256(verifier.encode("ascii")).digest()
+    ).rstrip(b"=").decode("ascii")
+    session["_oauth_nonce"] = nonce
+    session["_oauth_verifier"] = verifier
+    params.update({
+        "scope": "openid email profile",
+        "nonce": nonce,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+    })
     if provider == "google":
-        nonce = new_token()
-        verifier = secrets.token_urlsafe(48)
-        challenge = base64.urlsafe_b64encode(
-            hashlib.sha256(verifier.encode("ascii")).digest()
-        ).rstrip(b"=").decode("ascii")
-        session["_oauth_nonce"] = nonce
-        session["_oauth_verifier"] = verifier
-        params.update({
-            "scope": "openid email profile",
-            "nonce": nonce,
-            "code_challenge": challenge,
-            "code_challenge_method": "S256",
-        })
         authorization_url = "https://accounts.google.com/o/oauth2/v2/auth"
-    elif provider == "apple":
-        nonce = new_token()
-        session["_oauth_nonce"] = nonce
-        params.update({
-            "scope": "openid email",
-            "nonce": nonce,
-            "response_mode": "query",
-        })
-        authorization_url = "https://appleid.apple.com/auth/authorize"
-    elif provider == "facebook":
-        params["scope"] = "email,public_profile"
+    elif provider == "microsoft":
         authorization_url = (
-            "https://www.facebook.com/" + FACEBOOK_GRAPH_VERSION + "/dialog/oauth"
+            "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"
         )
     else:
         return redirect("/auth#provider_error=unavailable")
@@ -596,6 +531,8 @@ def verify_provider_email():
         (token_digest(raw_token),),
     ).fetchone()
     if not pending:
+        abort(400, "This verification link is invalid or expired.")
+    if pending["provider"] not in PROVIDERS:
         abort(400, "This verification link is invalid or expired.")
     try:
         user = _link_provider_identity(

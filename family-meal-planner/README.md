@@ -6,26 +6,35 @@ Meals → automatic planning → leftovers → shared weekly shopping lists.
 
 - Danish and English interface, with the language preference saved in the browser.
 - Monthly and weekly planning, manual edits, bulk edits, leftovers, and shopping lists.
-- Email/password accounts with verified email, password reset, and Cloudflare Turnstile signup checks. Google, Apple, and Facebook sign-in are supported when configured.
+- Email/password accounts with verified email, password reset, and Cloudflare Turnstile signup checks. Google and Microsoft sign-in are supported when configured.
 - Private personal planners and a shared family planner. A user can join one family; its members share meals, calendar, shopping list, and checked-off grocery items. Members can invite and remove other members; the family owner cannot be removed.
 
 ### External identity providers
 
-Provider credentials are optional. Set the relevant variables in `/etc/mealplanner.env` (Proxmox) or `.env` (Docker); never add credentials or private keys to Git or paste them into support requests. The callback URLs use the exact `PUBLIC_BASE_URL` host:
+Provider credentials are optional. Set them in `/etc/mealplanner.env` (Proxmox) or `.env` (Docker); never add client secrets to Git or paste them into support requests. Use the exact callback URL for the host in `PUBLIC_BASE_URL`:
 
 - Google: `https://your-domain.example/api/auth/google/callback`
-- Apple: `https://your-domain.example/api/auth/apple/callback`
-- Facebook: `https://your-domain.example/api/auth/facebook/callback`
+- Microsoft: `https://your-domain.example/api/auth/microsoft/callback`
 
-In the Google Cloud console, configure an OAuth web client, add the callback URL as an authorized redirect URI, and set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+#### Google setup
 
-For Apple, create a Sign in with Apple Services ID and configure the domain and return URL above. Set `APPLE_CLIENT_ID` to the Services ID, plus the Apple Team ID and Key ID. Copy the generated `.p8` key to a protected file on the app host, for example `/etc/mealplanner/apple-signin-key.p8`, readable by the `mealplanner` service account but not other users; set `APPLE_PRIVATE_KEY_FILE` to that absolute path. Do not put the private key contents in `.env`.
+1. In [Google Cloud Console](https://console.cloud.google.com/), create or select a project.
+2. Open **Google Auth Platform** and configure the app's branding and audience. Choose **External** for normal Google accounts. Add your own Google account as a test user if the consent screen is still in testing.
+3. Under **Data Access**, request only the basic sign-in scopes: `openid`, `email`, and `profile`.
+4. Under **Clients**, create an OAuth client with application type **Web application**.
+5. Add the exact Google callback URL above under **Authorized redirect URIs**. It must match exactly, including HTTPS, path, and hostname; the app's origin URL alone is not enough.
+6. Copy the generated client ID and client secret to `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the private environment file.
 
-For Facebook, create an app, add the Facebook Login product, configure the callback URL as a valid OAuth redirect URI, and set `FACEBOOK_CLIENT_ID` and `FACEBOOK_CLIENT_SECRET`. Request only the standard `email` and `public_profile` permissions; follow Meta's app review and publishing requirements before making the app available to people outside its development roles.
+#### Microsoft setup (Outlook.com/Hotmail/Live and work or school accounts)
 
-For Meta's publishing settings, use `https://madplan.dr4chmann.com/privacy` as the Privacy Policy URL and `https://madplan.dr4chmann.com/data-deletion` as the Data Deletion Instructions URL. The deletion page is an instruction page, not a signed-request callback: Facebook sign-in data deletion requests are handled manually by email and remove the Facebook identity link, while planner and shared family data remain. Select Meta's instructions-URL option; if the dashboard requires a callback instead, this app does not currently provide one.
+1. Open the [Microsoft Entra admin center](https://entra.microsoft.com/) and go to **App registrations** → **New registration**.
+2. Choose **Accounts in any organizational directory and personal Microsoft accounts** as the supported account types. This allows both organization/school tenants and personal Microsoft accounts.
+3. Add a **Web** platform redirect URI using the exact Microsoft callback URL above.
+4. Register the app, then copy its **Application (client) ID** to `MICROSOFT_CLIENT_ID`.
+5. Under **Certificates & secrets**, create a new client secret. Copy its **Value** (not the secret's ID) to `MICROSOFT_CLIENT_SECRET` immediately; Microsoft displays the value only once.
+6. No API permissions beyond basic OpenID Connect sign-in are needed. The app uses Microsoft's `common` authority so the same setup accepts both selected account types.
 
-After configuring a provider, restart the app (for Docker, recreate the app container so it receives the updated environment). The sign-in page displays only providers with the required configuration. Google/Apple accounts are linked to an existing planner account only when the provider asserts that the matching email is verified. Facebook does not provide a verified-email assertion to this flow, so it always requires a verification link sent by the planner. If a provider omits an email, the user is asked to enter one and verify it. Linking preserves the existing planner user and its personal/family workspaces. Provider-only accounts can also set a password later through the normal password-reset flow.
+After adding credentials, restart the app (for Docker, recreate the app container so it receives the environment changes). A provider button appears only when both of its variables are set. Google identities are linked to an existing account by matching email only when Google asserts that the email is verified. Microsoft does not provide a sufficiently trustworthy verified-email assertion for this purpose, so a Microsoft identity must complete the planner's email-verification step before it can be linked or used to create an account. Linking preserves the existing planner user and personal/family workspaces. Existing Apple and Facebook identity records are retained in the database, but those providers are no longer available for new sign-ins.
 
 ## Deployment and security
 

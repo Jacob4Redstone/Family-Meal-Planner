@@ -41,7 +41,7 @@ SCHEMA = (
             SELECT 1 FROM pg_constraint
             WHERE conrelid='provider_identities'::regclass
               AND conname='provider_identities_provider_check'
-              AND pg_get_constraintdef(oid) LIKE '%microsoft%'
+              AND position('microsoft' IN pg_get_constraintdef(oid)) > 0
         ) THEN
             ALTER TABLE provider_identities
                 DROP CONSTRAINT IF EXISTS provider_identities_provider_check;
@@ -74,7 +74,7 @@ SCHEMA = (
             SELECT 1 FROM pg_constraint
             WHERE conrelid='pending_provider_logins'::regclass
               AND conname='pending_provider_logins_provider_check'
-              AND pg_get_constraintdef(oid) LIKE '%microsoft%'
+              AND position('microsoft' IN pg_get_constraintdef(oid)) > 0
         ) THEN
             ALTER TABLE pending_provider_logins
                 DROP CONSTRAINT IF EXISTS pending_provider_logins_provider_check;

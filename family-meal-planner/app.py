@@ -137,6 +137,12 @@ def authenticate_api_request():
         session.clear()
         abort(401, "Please sign in again.")
     g.user = user
+    db().execute(
+        "UPDATE users SET last_activity_at=NOW() WHERE id=? "
+        "AND (last_activity_at IS NULL OR last_activity_at < NOW() - INTERVAL '5 minutes')",
+        (user_id,),
+    )
+    db().commit()
 
     workspace_exempt = {
         "/api/auth/logout",
@@ -144,10 +150,14 @@ def authenticate_api_request():
         "/api/families",
         "/api/family-setup/complete",
         "/api/families/invites/accept",
+        "/api/admin/users",
+        "/api/admin/families",
         "/api/admin/smtp",
         "/api/admin/smtp/test",
     }
-    if request.path in workspace_exempt:
+    if request.path in workspace_exempt or request.path.startswith(
+        ("/api/admin/users/", "/api/admin/families/")
+    ):
         return
     raw_workspace_id = request.headers.get("X-Workspace-ID") or request.args.get("workspace_id")
     try:
@@ -178,6 +188,7 @@ def meal_dict(r):
         "category": r["category"],
         "leftovers": bool(r["leftovers"]),
         "ingredients": [i for i in r["ingredients"].split("\n") if i],
+        "shared": bool(r["shared"]),
     }
 
 
@@ -210,15 +221,45 @@ def clean_meal(d):
 @app.get("/api/meals")
 def list_meals():
     rows = db().execute(
-        "SELECT * FROM meals WHERE workspace_id=? ORDER BY name",
+        """
+        SELECT m.*, (sm.id IS NOT NULL) AS shared
+        FROM meals m
+        LEFT JOIN shared_meals sm ON sm.workspace_id=m.workspace_id AND sm.meal_id=m.id
+        WHERE m.workspace_id=? ORDER BY m.name
+        """,
         (g.workspace_id,),
     ).fetchall()
     return jsonify([meal_dict(r) for r in rows])
 
 
+def _set_meal_sharing(body, meal_id):
+    if "shared" not in body:
+        return
+    if not isinstance(body["shared"], bool):
+        abort(400, "Invalid sharing setting.")
+    workspace = db().execute(
+        "SELECT kind FROM workspaces WHERE id=?",
+        (g.workspace_id,),
+    ).fetchone()
+    if not workspace or workspace["kind"] != "family":
+        abort(403, "Only family meals can be shared.")
+    if body["shared"]:
+        db().execute(
+            "INSERT INTO shared_meals (workspace_id, meal_id) VALUES (?, ?) "
+            "ON CONFLICT (workspace_id, meal_id) DO NOTHING",
+            (g.workspace_id, meal_id),
+        )
+    else:
+        db().execute(
+            "DELETE FROM shared_meals WHERE workspace_id=? AND meal_id=?",
+            (g.workspace_id, meal_id),
+        )
+
+
 @app.post("/api/meals")
 def add_meal():
-    vals = clean_meal(request.get_json(silent=True) or {})
+    body = request.get_json(silent=True) or {}
+    vals = clean_meal(body)
     try:
         cur = db().execute(
             "INSERT INTO meals(workspace_id,name,category,leftovers,ingredients) "
@@ -226,6 +267,7 @@ def add_meal():
             (g.workspace_id, *vals),
         )
         meal_id = cur.fetchone()["id"]
+        _set_meal_sharing(body, meal_id)
         db().commit()
     except IntegrityError:
         db().rollback()
@@ -235,7 +277,8 @@ def add_meal():
 
 @app.put("/api/meals/<int:mid>")
 def edit_meal(mid):
-    vals = clean_meal(request.get_json(silent=True) or {})
+    body = request.get_json(silent=True) or {}
+    vals = clean_meal(body)
     try:
         cursor = db().execute(
             "UPDATE meals SET name=?,category=?,leftovers=?,ingredients=? "
@@ -244,6 +287,7 @@ def edit_meal(mid):
         )
         if not cursor.rowcount:
             abort(404, "Meal not found.")
+        _set_meal_sharing(body, mid)
         db().commit()
     except IntegrityError:
         db().rollback()
@@ -259,6 +303,114 @@ def delete_meal(mid):
     )
     db().commit()
     return jsonify(ok=True)
+
+
+def _require_family_workspace():
+    family = db().execute(
+        "SELECT 1 FROM workspaces WHERE id=? AND kind='family'",
+        (g.workspace_id,),
+    ).fetchone()
+    if not family:
+        abort(403, "Shared dishes are available only in a family planner.")
+
+
+@app.get("/api/shared-meals")
+def list_shared_meals():
+    _require_family_workspace()
+    rows = db().execute(
+        """
+        SELECT sm.id, source.name AS source_family, m.name, m.category,
+               m.leftovers, m.ingredients,
+               EXISTS (
+                   SELECT 1 FROM shared_meal_imports imports
+                   WHERE imports.source_workspace_id=sm.workspace_id
+                     AND imports.source_meal_id=sm.meal_id
+                     AND imports.workspace_id=?
+               ) AS imported
+        FROM shared_meals sm
+        JOIN meals m ON m.workspace_id=sm.workspace_id AND m.id=sm.meal_id
+        JOIN workspaces source ON source.id=sm.workspace_id
+        WHERE sm.workspace_id<>?
+        ORDER BY source.name, m.name
+        """,
+        (g.workspace_id, g.workspace_id),
+    ).fetchall()
+    return jsonify(
+        [
+            {
+                "id": row["id"],
+                "source_family": row["source_family"],
+                "name": row["name"],
+                "category": row["category"],
+                "leftovers": bool(row["leftovers"]),
+                "ingredients": [item for item in row["ingredients"].split("\n") if item],
+                "imported": bool(row["imported"]),
+            }
+            for row in rows
+        ]
+    )
+
+
+@app.post("/api/shared-meals/<int:shared_meal_id>/import")
+def import_shared_meal(shared_meal_id):
+    _require_family_workspace()
+    connection = db()
+    source = connection.execute(
+        """
+        SELECT sm.workspace_id AS source_workspace_id, sm.meal_id AS source_meal_id,
+               m.name, m.category, m.leftovers, m.ingredients
+        FROM shared_meals sm
+        JOIN meals m ON m.workspace_id=sm.workspace_id AND m.id=sm.meal_id
+        WHERE sm.id=? AND sm.workspace_id<>?
+        FOR SHARE OF sm
+        """,
+        (shared_meal_id, g.workspace_id),
+    ).fetchone()
+    if not source:
+        abort(404, "Shared dish not found.")
+    imported = connection.execute(
+        "SELECT meal_id FROM shared_meal_imports "
+        "WHERE source_workspace_id=? AND source_meal_id=? AND workspace_id=?",
+        (source["source_workspace_id"], source["source_meal_id"], g.workspace_id),
+    ).fetchone()
+    if imported:
+        abort(409, "This dish has already been added to your meals.")
+
+    try:
+        meal = connection.execute(
+            "INSERT INTO meals (workspace_id, name, category, leftovers, ingredients) "
+            "VALUES (?, ?, ?, ?, ?) RETURNING id",
+            (
+                g.workspace_id,
+                source["name"],
+                source["category"],
+                source["leftovers"],
+                source["ingredients"],
+            ),
+        ).fetchone()
+        connection.execute(
+            "INSERT INTO shared_meal_imports "
+            "(source_workspace_id, source_meal_id, workspace_id, meal_id) "
+            "VALUES (?, ?, ?, ?)",
+            (
+                source["source_workspace_id"],
+                source["source_meal_id"],
+                g.workspace_id,
+                meal["id"],
+            ),
+        )
+        connection.commit()
+    except IntegrityError:
+        connection.rollback()
+        already_imported = connection.execute(
+            "SELECT 1 FROM shared_meal_imports "
+            "WHERE source_workspace_id=? AND source_meal_id=? AND workspace_id=?",
+            (source["source_workspace_id"], source["source_meal_id"], g.workspace_id),
+        ).fetchone()
+        if already_imported:
+            abort(409, "This dish has already been added to your meals.")
+        abort(409, "A meal with this name already exists.")
+    return jsonify(id=meal["id"]), 201
 
 
 def truthy(s):

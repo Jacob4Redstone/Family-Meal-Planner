@@ -8,7 +8,7 @@
     :root{font:16px/1.5 system-ui,sans-serif;color:#193533;background:#f3f7f5}
     *{box-sizing:border-box}
     body{margin:0;padding:1rem}
-    main{max-width:38rem;margin:2rem auto;padding:clamp(1.2rem,4vw,2rem);background:#fff;border:1px solid #dce7e2;border-radius:16px;box-shadow:0 12px 36px #19353318}
+    main{max-width:64rem;margin:2rem auto;padding:clamp(1.2rem,4vw,2rem);background:#fff;border:1px solid #dce7e2;border-radius:16px;box-shadow:0 12px 36px #19353318}
     h1{margin-top:0}
     label{display:block;margin:.85rem 0 .25rem;font-weight:600}
     input,select,button{width:100%;min-height:44px;padding:.65rem .75rem;border:1px solid #bdcec6;border-radius:8px;font:inherit}
@@ -17,14 +17,25 @@
     .hint{color:#536b66;font-size:.92rem}
     .heading{display:flex;align-items:center;justify-content:space-between;gap:1rem}
     .heading select{width:auto;min-height:44px;padding:.5rem;border:1px solid #bdcec6;border-radius:8px;font:inherit}
+    .section{border-top:1px solid #dce7e2;margin-top:2rem;padding-top:1rem}
+    .record{display:flex;align-items:center;justify-content:space-between;gap:1rem;border-top:1px solid #e8efeb;padding:.8rem 0}
+    .record:first-child{border-top:0}
+    .record p{margin:0}.record .hint{margin-top:.2rem}
+    .record button{width:auto;min-width:8rem;margin:0;background:#a33232}
+    .record .family-controls{display:flex;align-items:center;gap:.5rem;min-width:20rem}
+    .record .family-controls select{width:auto;flex:1;margin:0}
+    .record .family-controls button{background:#13745c}
+    .record button:disabled{opacity:.55;cursor:not-allowed}
     #status{min-height:1.5rem}
     @media(prefers-color-scheme:dark){
       :root{color:#e6f0ec;background:#13201e}
       main{background:#1c2b28;border-color:#354a45}
       input,select{background:#172522;color:inherit;border-color:#526861}
       button.secondary{background:#2a403a;color:inherit}
+      .section,.record{border-color:#354a45}
       .hint{color:#b4c6bf}
     }
+    @media(max-width:36rem){.record{align-items:flex-start;flex-direction:column}.record button,.record .family-controls{width:100%}.record .family-controls{min-width:0;flex-direction:column}.record .family-controls select{width:100%}}
   </style>
 </head>
 <body>
@@ -49,14 +60,24 @@
     <button type="submit" data-i18n="save">Save SMTP settings</button>
   </form>
   <button class="secondary" id="testSmtp" type="button" data-i18n="test">Send test email to my account</button>
+  <section class="section">
+    <h2 data-i18n="usersTitle">Users</h2>
+    <p class="hint" data-i18n="usersHint">Last sign-in and approximate last activity are shown in your local time zone.</p>
+    <div id="userList"></div>
+  </section>
+  <section class="section">
+    <h2 data-i18n="familiesTitle">Families</h2>
+    <p class="hint" data-i18n="familiesHint">Deleting a family removes its meals and calendar, and detaches its members without deleting their accounts.</p>
+    <div id="familyList"></div>
+  </section>
   <p id="status" role="status" aria-live="polite"></p>
   <a href="/" data-i18n="back">Back to planner</a>
 </main>
 <script>
 const $=s=>document.querySelector(s);let csrf='';
 const words={
-  en:{title:'Administrator settings',accessHint:'This page should also be protected by a Cloudflare Access policy requiring your administrator identity and 2FA.',host:'SMTP host',port:'SMTP port',tlsMode:'Connection security',starttls:'STARTTLS',ssl:'Implicit TLS (usually port 465)',noTls:'None (plain SMTP)',fromEmail:'From email',username:'SMTP username (optional)',password:'SMTP password',passwordHint:'Leave the password empty to keep the saved password. SMTP settings are encrypted in PostgreSQL; the encryption key stays in the server environment.',save:'Save SMTP settings',test:'Send test email to my account',back:'Back to planner',saved:'SMTP settings saved.',sent:'Test email sent.'},
-  da:{title:'Administratorindstillinger',accessHint:'Denne side skal også beskyttes af en Cloudflare Access-politik, der kræver din administratorkonto og 2FA.',host:'SMTP-vært',port:'SMTP-port',tlsMode:'Forbindelsessikkerhed',starttls:'STARTTLS',ssl:'Implicit TLS (normalt port 465)',noTls:'Ingen (ukrypteret SMTP)',fromEmail:'Afsender-e-mail',username:'SMTP-brugernavn (valgfrit)',password:'SMTP-adgangskode',passwordHint:'Lad adgangskoden være tom for at beholde den gemte adgangskode. SMTP-indstillinger krypteres i PostgreSQL; krypteringsnøglen opbevares i serverens miljø.',save:'Gem SMTP-indstillinger',test:'Send test-e-mail til min konto',back:'Tilbage til madplanen',saved:'SMTP-indstillinger gemt.',sent:'Test-e-mail sendt.'}
+  en:{title:'Administrator settings',accessHint:'This page should also be protected by a Cloudflare Access policy requiring your administrator identity and 2FA.',host:'SMTP host',port:'SMTP port',tlsMode:'Connection security',starttls:'STARTTLS',ssl:'Implicit TLS (usually port 465)',noTls:'None (plain SMTP)',fromEmail:'From email',username:'SMTP username (optional)',password:'SMTP password',passwordHint:'Leave the password empty to keep the saved password. SMTP settings are encrypted in PostgreSQL; the encryption key stays in the server environment.',save:'Save SMTP settings',test:'Send test email to my account',back:'Back to planner',saved:'SMTP settings saved.',sent:'Test email sent.',usersTitle:'Users',usersHint:'Last sign-in and approximate last activity are shown in your local time zone.',familiesTitle:'Families',familiesHint:'Deleting a family removes its meals and calendar, and detaches members without deleting their accounts.',lastSignIn:'Last sign-in',lastActivity:'Last activity',never:'Never',deleteUser:'Delete user',deleteFamily:'Delete family',memberCount:'{count} members',owner:'Owner: {email}',newOwner:'New owner',transferOwner:'Transfer ownership',confirmTransfer:'Transfer ownership of {family} to {email}?',ownerTransferred:'Family ownership transferred.',confirmUser:'Delete {email} and their personal planner?',confirmFamily:'Delete family {name} and all of its planner data?',userDeleted:'User deleted.',familyDeleted:'Family deleted.'},
+  da:{title:'Administratorindstillinger',accessHint:'Denne side skal også beskyttes af en Cloudflare Access-politik, der kræver din administratorkonto og 2FA.',host:'SMTP-vært',port:'SMTP-port',tlsMode:'Forbindelsessikkerhed',starttls:'STARTTLS',ssl:'Implicit TLS (normalt port 465)',noTls:'Ingen (ukrypteret SMTP)',fromEmail:'Afsender-e-mail',username:'SMTP-brugernavn (valgfrit)',password:'SMTP-adgangskode',passwordHint:'Lad adgangskoden være tom for at beholde den gemte adgangskode. SMTP-indstillinger krypteres i PostgreSQL; krypteringsnøglen opbevares i serverens miljø.',save:'Gem SMTP-indstillinger',test:'Send test-e-mail til min konto',back:'Tilbage til madplanen',saved:'SMTP-indstillinger gemt.',sent:'Test-e-mail sendt.',usersTitle:'Brugere',usersHint:'Seneste login og omtrentlige seneste aktivitet vises i din lokale tidszone.',familiesTitle:'Familier',familiesHint:'Sletning af en familie fjerner dens måltider og kalender og frigør medlemmerne uden at slette deres konti.',lastSignIn:'Seneste login',lastActivity:'Seneste aktivitet',never:'Aldrig',deleteUser:'Slet bruger',deleteFamily:'Slet familie',memberCount:'{count} medlemmer',owner:'Ejer: {email}',newOwner:'Ny ejer',transferOwner:'Overfør ejerskab',confirmTransfer:'Overfør ejerskabet af {family} til {email}?',ownerTransferred:'Familieejerskabet er overført.',confirmUser:'Slet {email} og brugerens personlige madplan?',confirmFamily:'Slet familien {name} og alle dens plandata?',userDeleted:'Brugeren er slettet.',familyDeleted:'Familien er slettet.'}
 };
 const errors={da:{
   'Save SMTP settings before sending a test.':'Gem SMTP-indstillingerne, før du sender en test.',
@@ -66,7 +87,12 @@ const errors={da:{
   'SMTP test failed. Check the server settings.':'SMTP-testen mislykkedes. Kontrollér serverindstillingerne.',
   'Choose a valid SMTP security mode.':'Vælg en gyldig SMTP-sikkerhedsindstilling.',
   'Administrator access required.':'Administratoradgang kræves.',
-  'Cloudflare Access authorization is required.':'Godkendelse via Cloudflare Access kræves.'
+  'Cloudflare Access authorization is required.':'Godkendelse via Cloudflare Access kræves.',
+  'Transfer family ownership or delete the family before deleting this user.':'Overfør familieejerskabet, eller slet familien, før brugeren slettes.',
+  'The last administrator account cannot be deleted.':'Den sidste administratorkonto kan ikke slettes.',
+  'You cannot delete your own administrator account.':'Du kan ikke slette din egen administratorkonto.',
+  'Choose a family member as the new owner.':'Vælg et familiemedlem som ny ejer.',
+  'The new owner must already be a member of this family.':'Den nye ejer skal allerede være medlem af familien.'
 }};
 const t=key=>words[$('#language').value][key]||key;
 function setLanguage(){
@@ -77,7 +103,7 @@ function setLanguage(){
   try{localStorage.setItem('mealplanner-language',language)}catch{}
 }
 try{$('#language').value=localStorage.getItem('mealplanner-language')==='en'?'en':'da'}catch{}
-$('#language').onchange=setLanguage;setLanguage();
+$('#language').onchange=()=>{setLanguage();if(currentUserId!==null)loadAdminRecords().catch(error=>status(error.message,true))};setLanguage();
 async function request(path,method='GET',body){
   const response=await fetch('/api'+path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:body?JSON.stringify(body):undefined});
   const contentType=response.headers.get('content-type')||'';
@@ -88,16 +114,69 @@ async function request(path,method='GET',body){
   if(!response.ok)throw new Error(errors[$('#language').value]?.[data.error]||data.error||'Request failed.');
   return data;
 }
+const dateTime=value=>value?new Date(value).toLocaleString($('#language').value==='da'?'da-DK':'en-US'):t('never');
+const text=(tag,value,className='')=>{const element=document.createElement(tag);element.textContent=value;if(className)element.className=className;return element};
+let currentUserId=null;
+async function loadAdminRecords(){
+  const [users,families]=await Promise.all([request('/admin/users'),request('/admin/families')]);
+  const userList=$('#userList');userList.replaceChildren();
+  for(const user of users){
+    const row=text('div','','record'),details=document.createElement('div'),action=text('button',t('deleteUser'));
+    details.append(text('p',user.email+(user.is_admin?' · Admin':'')));
+    details.append(text('p',`${t('lastSignIn')}: ${dateTime(user.last_login_at)} · ${t('lastActivity')}: ${dateTime(user.last_activity_at)}`,'hint'));
+    action.type='button';action.disabled=user.id===currentUserId;
+    action.onclick=async()=>{
+      if(!confirm(t('confirmUser').replace('{email}',user.email)))return;
+      try{await request(`/admin/users/${user.id}`,'DELETE');status(t('userDeleted'));await loadAdminRecords()}catch(error){status(errors[$('#language').value]?.[error.message]||error.message,true)}
+    };
+    row.append(details,action);userList.append(row);
+  }
+  const familyList=$('#familyList');familyList.replaceChildren();
+  for(const family of families){
+    const row=text('div','','record'),details=document.createElement('div'),controls=document.createElement('div'),action=text('button',t('deleteFamily'));
+    const members=family.members||[];
+    details.append(text('p',family.name));
+    details.append(text('p',t('memberCount').replace('{count}',family.member_count),'hint'));
+    const owner=members.find(member=>member.role==='owner');
+    if(owner)details.append(text('p',t('owner').replace('{email}',owner.email),'hint'));
+    controls.className='family-controls';
+    const otherMembers=members.filter(member=>member.role!=='owner');
+    if(otherMembers.length){
+      const select=document.createElement('select');
+      select.setAttribute('aria-label',t('newOwner'));
+      for(const member of otherMembers){
+        const option=text('option',member.email);option.value=member.id;select.append(option);
+      }
+      const transfer=text('button',t('transferOwner'));transfer.type='button';
+      transfer.onclick=async()=>{
+        const nextOwner=otherMembers.find(member=>String(member.id)===select.value);
+        if(!nextOwner||!confirm(t('confirmTransfer').replace('{family}',family.name).replace('{email}',nextOwner.email)))return;
+        try{await request(`/admin/families/${family.id}/owner`,'PUT',{user_id:Number(select.value)});status(t('ownerTransferred'));await loadAdminRecords()}catch(error){status(errors[$('#language').value]?.[error.message]||error.message,true)}
+      };
+      controls.append(select,transfer);
+    }
+    action.type='button';
+    action.onclick=async()=>{
+      if(!confirm(t('confirmFamily').replace('{name}',family.name)))return;
+      try{await request(`/admin/families/${family.id}`,'DELETE');status(t('familyDeleted'));await loadAdminRecords()}catch(error){status(errors[$('#language').value]?.[error.message]||error.message,true)}
+    };
+    row.append(details);
+    if(otherMembers.length)row.append(controls);
+    row.append(action);familyList.append(row);
+  }
+}
 function status(message,error=false){$('#status').textContent=message;$('#status').style.color=error?'#a33':'#13745c'}
 (async()=>{
   try{
     csrf=(await request('/auth/csrf')).token;
+    currentUserId=(await request('/auth/me')).user.id;
     const settings=await request('/admin/smtp');
     if(settings.configured){
       $('#host').value=settings.host;$('#port').value=settings.port;
       $('#tlsMode').value=settings.tls_mode||'starttls';
       $('#fromEmail').value=settings.from_email;$('#username').value=settings.username;
     }
+    await loadAdminRecords();
   }catch(error){status(error.message,true)}
 })();
 $('#smtpForm').onsubmit=async event=>{

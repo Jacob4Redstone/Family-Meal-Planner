@@ -22,11 +22,15 @@ SCHEMA = (
         auth_version INTEGER NOT NULL DEFAULT 0,
         personal_workspace_id BIGINT REFERENCES workspaces(id),
         family_setup_completed BOOLEAN NOT NULL DEFAULT TRUE,
+        last_login_at TIMESTAMPTZ,
+        last_activity_at TIMESTAMPTZ,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
     """,
     "ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS family_setup_completed BOOLEAN NOT NULL DEFAULT TRUE",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_activity_at TIMESTAMPTZ",
     """
     CREATE TABLE IF NOT EXISTS provider_identities (
         provider TEXT NOT NULL CHECK (provider IN ('google', 'microsoft')),
@@ -131,6 +135,31 @@ SCHEMA = (
     """
     CREATE UNIQUE INDEX IF NOT EXISTS meals_workspace_name
     ON meals (workspace_id, LOWER(name))
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS shared_meals (
+        id BIGSERIAL PRIMARY KEY,
+        workspace_id BIGINT NOT NULL,
+        meal_id BIGINT NOT NULL,
+        shared_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (workspace_id, meal_id),
+        FOREIGN KEY (workspace_id, meal_id)
+            REFERENCES meals (workspace_id, id) ON DELETE CASCADE
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS shared_meal_imports (
+        source_workspace_id BIGINT NOT NULL,
+        source_meal_id BIGINT NOT NULL,
+        workspace_id BIGINT NOT NULL,
+        meal_id BIGINT NOT NULL,
+        imported_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (source_workspace_id, source_meal_id, workspace_id),
+        FOREIGN KEY (source_workspace_id, source_meal_id)
+            REFERENCES meals (workspace_id, id) ON DELETE CASCADE,
+        FOREIGN KEY (workspace_id, meal_id)
+            REFERENCES meals (workspace_id, id) ON DELETE CASCADE
+    )
     """,
     """
     CREATE TABLE IF NOT EXISTS plan (

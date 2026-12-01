@@ -20,6 +20,7 @@ header h1{font:700 1.2rem var(--serif);margin:0}
 .policy-links a{color:var(--blue)}
 nav{display:flex;gap:.25rem}
 nav button{font:inherit;background:none;border:0;border-bottom:3px solid transparent;padding:.45rem .8rem;color:var(--muted);cursor:pointer;min-height:44px}
+nav button[hidden]{display:none}
 nav button[aria-current=page]{color:var(--ink);border-color:var(--blue);font-weight:600}
 main{max-width:1200px;margin:0 auto;padding:1rem}
 .view{display:none}.view.active{display:block}
@@ -76,6 +77,13 @@ h2.title{font:700 clamp(1.7rem,5vw,2.7rem)/1.1 var(--serif);margin:0 .5rem 0 0}
 .mrow:first-child{border-top:0}
 .mrow .n{flex:1;font-weight:600}.mrow .m{color:var(--muted);font-size:.82rem}
 .mlist{border:1px solid var(--line);border-radius:8px;overflow:hidden;max-width:46rem}
+.shared-row{display:flex;align-items:center;gap:1rem;border-top:1px solid var(--line);padding:.8rem 1rem}
+.shared-row:first-child{border-top:0}
+.shared-row .details{flex:1;min-width:0}
+.shared-row .details strong,.shared-row .details span{display:block}
+.shared-row .details span{color:var(--muted);font-size:.85rem}
+.shared-row button{width:auto;flex-shrink:0}
+#mShareRow[hidden]{display:none}
 .empty-note{color:var(--muted);padding:1rem 0}
 /* ---- forms ---- */
 dialog{border:1px solid var(--line);border-radius:10px;padding:1.1rem 1.2rem;width:min(30rem,calc(100vw - 1.5rem));background:var(--card);color:var(--ink)}
@@ -206,6 +214,7 @@ input:hover,select:hover,textarea:hover{border-color:var(--muted)}
     <button data-tab="calendar" aria-current="page" data-i18n="calendar">Kalender</button>
     <button data-tab="shopping" data-i18n="shopping">Indkøbsliste</button>
     <button data-tab="meals" data-i18n="meals">Måltider</button>
+    <button data-tab="shared" id="sharedTab" hidden data-i18n="sharedDishes">Delte retter</button>
   </nav>
   <div class="language-picker">
     <label for="languageSelect" data-i18n="language">Sprog</label>
@@ -268,6 +277,12 @@ input:hover,select:hover,textarea:hover{border-color:var(--muted)}
     <p class="hint" id="mealCount"></p>
     <div id="mealList" class="mlist"></div>
   </section>
+
+  <section id="v-shared" class="view">
+    <h2 data-i18n="sharedDishes">Delte retter</h2>
+    <p class="hint" data-i18n="sharedDishesHint">Familier kan dele retter her. Når du tilføjer en ret, får din familie sin egen kopi.</p>
+    <div id="sharedDishList" class="mlist"></div>
+  </section>
 </main>
 
 <datalist id="mealNames"></datalist>
@@ -310,6 +325,7 @@ input:hover,select:hover,textarea:hover{border-color:var(--muted)}
   <label class="f" for="mName" data-i18n="name">Navn</label><input id="mName" maxlength="120">
   <label class="f" for="mCat" data-i18n="category">Kategori</label><input id="mCat" list="catNames" maxlength="60" placeholder="Pasta, fisk, suppe…" data-i18n-placeholder="categoryPlaceholder">
   <label class="check"><input type="checkbox" id="mLeft"><span data-i18n="makesLeftovers">Giver rester til næste dag</span></label>
+  <label class="check" id="mShareRow" hidden><input type="checkbox" id="mShare"><span data-i18n="shareDish">Del denne ret med andre familier</span></label>
   <label class="f" for="mIng" data-i18n="ingredients">Ingredienser (én pr. linje)</label>
   <textarea id="mIng" placeholder="Hakket oksekød&#10;Løg&#10;500 g tomatsauce" data-i18n-placeholder="ingredientsPlaceholder"></textarea>
   <p class="hint" data-i18n="ingredientHint">Mængder er valgfrie. Ens ingredienser samles, og mængder med samme enhed lægges sammen.</p>
@@ -351,7 +367,11 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const translations={
   da:{
     appTitle:'Madplanlægger',sections:'Sektioner',calendar:'Kalender',shopping:'Indkøbsliste',meals:'Måltider',language:'Sprog',
-    privacy:'Privatliv',dataDeletion:'Sletning af data',
+    privacy:'Privatliv',dataDeletion:'Sletning af data',sharedDishes:'Delte retter',
+    sharedDishesHint:'Familier kan dele retter her. Når du tilføjer en ret, får din familie sin egen kopi.',
+    shareDish:'Del denne ret med andre familier',dishShared:'Delt',addSharedDish:'Tilføj til mine retter',
+    alreadyAdded:'Allerede tilføjet',noSharedDishes:'Ingen andre familier har delt retter endnu.',
+    sharedSource:'Fra {family}',sharedDishAdded:'Retten blev kopieret til dine måltider.',
     workspace:'Plan',family:'Familie',admin:'Admin',logout:'Log ud',familySettingsTitle:'Familieindstillinger',
     familyOnboardingTitle:'Vil du oprette en familie?',familyOnboardingPrompt:'Det er valgfrit at oprette en familie. Opret den nu, eller vælg Senere. Når familien er oprettet, kan du invitere andre nu eller senere.',
     inviteNowLater:'Du kan invitere familiemedlemmer nu eller senere.',doLater:'Senere',inviteLater:'Invitér senere',
@@ -420,7 +440,11 @@ const translations={
   },
   en:{
     appTitle:'Meal planner',sections:'Sections',calendar:'Calendar',shopping:'Shopping list',meals:'Meals',language:'Language',
-    privacy:'Privacy',dataDeletion:'Data deletion',
+    privacy:'Privacy',dataDeletion:'Data deletion',sharedDishes:'Shared dishes',
+    sharedDishesHint:'Families can share dishes here. Adding one makes an independent copy for your family.',
+    shareDish:'Share this dish with other families',dishShared:'Shared',addSharedDish:'Add to my dishes',
+    alreadyAdded:'Already added',noSharedDishes:'No other families have shared dishes yet.',
+    sharedSource:'From {family}',sharedDishAdded:'The dish was copied into your meals.',
     workspace:'Planner',family:'Family',admin:'Admin',logout:'Sign out',familySettingsTitle:'Family settings',
     familyOnboardingTitle:'Would you like to create a family?',familyOnboardingPrompt:'Creating a family is optional. Create one now or choose Later. Once it is created, you can invite people now or later.',
     inviteNowLater:'You can invite family members now or later.',doLater:'Later',inviteLater:'Invite later',
@@ -501,6 +525,9 @@ const apiErrorKeys={
   'Email delivery is not configured.':'emailNotConfigured',
   'Could not send the invitation email. Please try again.':'inviteEmailFailed',
   'Family member not found.':'memberNotFound',
+  'This dish has already been added to your meals.':'alreadyAdded',
+  'Only family meals can be shared.':'familyOnlySharing',
+  'Shared dishes are available only in a family planner.':'familyOnlySharing',
   'A meal needs a name.':'mealRequired',
   'A meal with this name already exists.':'duplicateMeal',
   'Invalid date.':'invalidDate',
@@ -592,6 +619,7 @@ async function loadProfile(){
   select.innerHTML=profile.workspaces.map(w=>`<option value="${w.id}">${esc(w.name||t('workspace'))}</option>`).join('');
   if(!profile.workspaces.some(w=>String(w.id)===String(workspaceId)))workspaceId=String(profile.workspaces[0].id);
   select.value=workspaceId;
+  updateSharedTab();
   const exportLink=$('a[href="/api/meals/export"]');
   if(exportLink)exportLink.href='/api/meals/export?workspace_id='+encodeURIComponent(workspaceId);
   $('#adminSettings').hidden=!profile.user.is_admin;
@@ -599,6 +627,16 @@ async function loadProfile(){
 
 function activeFamily(){
   return profile?.workspaces.find(w=>w.kind==='family');
+}
+
+function currentWorkspaceIsFamily(){
+  return profile?.workspaces.some(w=>String(w.id)===String(workspaceId)&&w.kind==='family');
+}
+
+function updateSharedTab(){
+  const available=!!currentWorkspaceIsFamily();
+  $('#sharedTab').hidden=!available;
+  if(!available&&$('#v-shared').classList.contains('active'))showTab('meals');
 }
 
 async function refreshFamily(){
@@ -633,7 +671,7 @@ async function refreshFamily(){
 function showTab(t){
   $$('.view').forEach(v=>v.classList.toggle('active',v.id==='v-'+t));
   $$('nav button').forEach(b=>{if(b.dataset.tab===t)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
-  ({calendar:renderCalendar,shopping:renderShopping,meals:renderMeals})[t]();
+  ({calendar:renderCalendar,shopping:renderShopping,meals:renderMeals,shared:renderSharedDishes})[t]();
 }
 $$('nav button').forEach(b=>b.onclick=guard(()=>showTab(b.dataset.tab)));
 $$('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
@@ -700,6 +738,7 @@ $('#toggleSelect').onclick=guard(async()=>{
 });
 $('#workspaceSelect').onchange=guard(async()=>{
   workspaceId=$('#workspaceSelect').value;
+  updateSharedTab();
   try{localStorage.setItem('mealplanner-workspace',workspaceId)}catch{}
   const exportLink=$('a[href^="/api/meals/export"]');
   if(exportLink)exportLink.href='/api/meals/export?workspace_id='+encodeURIComponent(workspaceId);
@@ -707,7 +746,8 @@ $('#workspaceSelect').onchange=guard(async()=>{
   const active=$$('.view.active')[0];
   if(active.id==='v-calendar')await renderCalendar();
   else if(active.id==='v-shopping')await renderShopping();
-  else renderMeals();
+  else if(active.id==='v-meals')renderMeals();
+  else await renderSharedDishes();
 });
 $('#familySettings').onclick=guard(async()=>{
   familyOnboarding=false;
@@ -880,9 +920,21 @@ function renderMeals(){
   const q=$('#q').value.trim().toLowerCase(),c=$('#catFilter').value;
   const list=meals.filter(m=>(!c||m.category===c)&&(!q||m.name.toLowerCase().includes(q)));
   $('#mealCount').textContent=t('mealCount',{shown:list.length,total:meals.length});
-  $('#mealList').innerHTML=list.length?list.map(m=>`<button class="mrow" data-id="${m.id}"><span class="n">${esc(m.name)}</span><span class="m">${esc(m.category)}${m.leftovers?' · '+esc(t('leftoversShort')):''} · ${esc(t(m.ingredients.length===1?'ingredientCountOne':'ingredientCountMany',{count:m.ingredients.length}))}</span></button>`).join('')
+  $('#mealList').innerHTML=list.length?list.map(m=>`<button class="mrow" data-id="${m.id}"><span class="n">${esc(m.name)}</span><span class="m">${esc(m.category)}${m.leftovers?' · '+esc(t('leftoversShort')):''}${m.shared?' · '+esc(t('dishShared')):''} · ${esc(t(m.ingredients.length===1?'ingredientCountOne':'ingredientCountMany',{count:m.ingredients.length}))}</span></button>`).join('')
     :`<p class="empty-note" style="padding:1rem">${esc(t(meals.length?'noMatches':'noMeals'))}</p>`;
 }
+async function renderSharedDishes(){
+  const dishes=await api('/shared-meals');
+  $('#sharedDishList').innerHTML=dishes.length?dishes.map(d=>`<div class="shared-row"><div class="details"><strong>${esc(d.name)}</strong><span>${esc(d.category)} · ${esc(t('sharedSource',{family:d.source_family}))}</span><span>${esc(d.ingredients.join(', '))}</span></div><button class="btn" data-shared-id="${d.id}"${d.imported?' disabled':''}>${esc(t(d.imported?'alreadyAdded':'addSharedDish'))}</button></div>`).join(''):`<p class="empty-note" style="padding:1rem">${esc(t('noSharedDishes'))}</p>`;
+}
+$('#sharedDishList').addEventListener('click',guard(async event=>{
+  const button=event.target.closest('button[data-shared-id]');
+  if(!button||button.disabled)return;
+  await api(`/shared-meals/${button.dataset.sharedId}/import`,{method:'POST',body:{}});
+  await loadMeals();
+  await renderSharedDishes();
+  toast(t('sharedDishAdded'));
+}));
 $('#q').oninput=renderMeals;$('#catFilter').onchange=renderMeals;
 $('#mealList').addEventListener('click',e=>{const b=e.target.closest('.mrow');if(b)openMeal(meals.find(m=>m.id==b.dataset.id))});
 function openMeal(m){
@@ -890,11 +942,14 @@ function openMeal(m){
   $('#mealTitle').textContent=m?t('editMeal'):t('addMeal');
   $('#mName').value=m?m.name:'';$('#mCat').value=m?m.category:'';
   $('#mLeft').checked=!!(m&&m.leftovers);$('#mIng').value=m?m.ingredients.join('\n'):'';
+  $('#mShareRow').hidden=!currentWorkspaceIsFamily();
+  $('#mShare').checked=!!(m&&m.shared);
   $('#delMeal').hidden=!m;$('#delMeal').textContent=t('delete');$('#saveMeal').textContent=t('saveMeal');$('#dlgMeal').showModal();
 }
 $('#addMeal').onclick=()=>openMeal(null);
 $('#saveMeal').onclick=guard(async()=>{
   const body={name:$('#mName').value,category:$('#mCat').value,leftovers:$('#mLeft').checked,ingredients:$('#mIng').value};
+  if(currentWorkspaceIsFamily())body.shared=$('#mShare').checked;
   await api(editId?'/meals/'+editId:'/meals',{method:editId?'PUT':'POST',body});
   $('#dlgMeal').close();await loadMeals();renderMeals();
 });

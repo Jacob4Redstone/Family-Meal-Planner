@@ -56,6 +56,12 @@ def _token(body):
 
 
 def _set_login(user):
+    connection = db()
+    connection.execute(
+        "UPDATE users SET last_login_at=NOW(), last_activity_at=NOW() WHERE id=?",
+        (user["id"],),
+    )
+    connection.commit()
     session.clear()
     session.permanent = True
     session["user_id"] = user["id"]
@@ -948,6 +954,145 @@ def remove_family_member(user_id):
 def _require_admin():
     if not g.user["is_admin"]:
         abort(403, "Administrator access required.")
+
+
+@bp.get("/admin/users")
+def admin_users():
+    _require_admin()
+    rows = db().execute(
+        "SELECT id, email, is_admin, created_at, last_login_at, last_activity_at "
+        "FROM users ORDER BY email"
+    ).fetchall()
+    return jsonify([dict(row) for row in rows])
+
+
+@bp.delete("/admin/users/<int:user_id>")
+def admin_delete_user(user_id):
+    _require_admin()
+    if user_id == g.user["id"]:
+        abort(400, "You cannot delete your own administrator account.")
+
+    connection = db()
+    user = connection.execute(
+        "SELECT id, personal_workspace_id, is_admin FROM users WHERE id=?",
+        (user_id,),
+    ).fetchone()
+    if not user:
+        abort(404, "User not found.")
+    if user["is_admin"]:
+        admin_count = connection.execute(
+            "SELECT COUNT(*) AS count FROM users WHERE is_admin=TRUE"
+        ).fetchone()["count"]
+        if admin_count <= 1:
+            abort(409, "The last administrator account cannot be deleted.")
+
+    family = connection.execute(
+        """
+        SELECT f.id, f.workspace_id, fm.role,
+               (SELECT COUNT(*) FROM family_memberships WHERE family_id=f.id) AS member_count
+        FROM family_memberships fm
+        JOIN families f ON f.id=fm.family_id
+        WHERE fm.user_id=?
+        """,
+        (user_id,),
+    ).fetchone()
+    if family and family["role"] == "owner":
+        if family["member_count"] > 1:
+            abort(409, "Transfer family ownership or delete the family before deleting this user.")
+        connection.execute("DELETE FROM workspaces WHERE id=?", (family["workspace_id"],))
+
+    connection.execute("DELETE FROM family_invites WHERE invited_by=?", (user_id,))
+    connection.execute(
+        "UPDATE families SET created_by=? WHERE created_by=?",
+        (g.user["id"], user_id),
+    )
+    if user["personal_workspace_id"]:
+        connection.execute(
+            "UPDATE users SET personal_workspace_id=NULL WHERE id=?",
+            (user_id,),
+        )
+        connection.execute(
+            "DELETE FROM workspaces WHERE id=?",
+            (user["personal_workspace_id"],),
+        )
+    connection.execute("DELETE FROM users WHERE id=?", (user_id,))
+    connection.commit()
+    return jsonify(ok=True)
+
+
+@bp.get("/admin/families")
+def admin_families():
+    _require_admin()
+    rows = db().execute(
+        """
+        SELECT f.id, f.workspace_id, w.name, f.created_at,
+               COUNT(fm.user_id) AS member_count,
+               COALESCE(
+                   json_agg(
+                       json_build_object('id', u.id, 'email', u.email, 'role', fm.role)
+                       ORDER BY u.email
+                   ) FILTER (WHERE u.id IS NOT NULL),
+                   '[]'::json
+               ) AS members
+        FROM families f
+        JOIN workspaces w ON w.id=f.workspace_id
+        LEFT JOIN family_memberships fm ON fm.family_id=f.id
+        LEFT JOIN users u ON u.id=fm.user_id
+        GROUP BY f.id, f.workspace_id, w.name, f.created_at
+        ORDER BY w.name, f.id
+        """
+    ).fetchall()
+    return jsonify([dict(row) for row in rows])
+
+
+@bp.put("/admin/families/<int:family_id>/owner")
+def admin_transfer_family_owner(family_id):
+    _require_admin()
+    body = _body()
+    new_owner_id = body.get("user_id")
+    if isinstance(new_owner_id, bool) or not isinstance(new_owner_id, int) or new_owner_id < 1:
+        abort(400, "Choose a family member as the new owner.")
+
+    connection = db()
+    family = connection.execute(
+        "SELECT id FROM families WHERE id=? FOR UPDATE",
+        (family_id,),
+    ).fetchone()
+    if not family:
+        abort(404, "Family not found.")
+    member = connection.execute(
+        "SELECT role FROM family_memberships WHERE family_id=? AND user_id=?",
+        (family_id, new_owner_id),
+    ).fetchone()
+    if not member:
+        abort(400, "The new owner must already be a member of this family.")
+    if member["role"] != "owner":
+        connection.execute(
+            "UPDATE family_memberships SET role='member' "
+            "WHERE family_id=? AND role='owner'",
+            (family_id,),
+        )
+        connection.execute(
+            "UPDATE family_memberships SET role='owner' WHERE family_id=? AND user_id=?",
+            (family_id, new_owner_id),
+        )
+        connection.commit()
+    return jsonify(ok=True)
+
+
+@bp.delete("/admin/families/<int:family_id>")
+def admin_delete_family(family_id):
+    _require_admin()
+    connection = db()
+    family = connection.execute(
+        "SELECT workspace_id FROM families WHERE id=?",
+        (family_id,),
+    ).fetchone()
+    if not family:
+        abort(404, "Family not found.")
+    connection.execute("DELETE FROM workspaces WHERE id=?", (family["workspace_id"],))
+    connection.commit()
+    return jsonify(ok=True)
 
 
 @bp.get("/admin/smtp")

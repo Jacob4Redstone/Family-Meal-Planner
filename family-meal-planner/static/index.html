@@ -396,7 +396,7 @@ const translations={
     inviteEmailFailed:'Invitationen kunne ikke sendes. Prøv igen.',memberNotFound:'Familiemedlemmet blev ikke fundet.',
     previousMonth:'Forrige måned',nextMonth:'Næste måned',previousWeek:'Forrige uge',nextWeek:'Næste uge',today:'I dag',
     planMeals:'Planlæg måltider',selectDays:'Vælg dage',cancelSelection:'Annullér valg',applySelected:'Anvend på valgte',
-    clearSelected:'Ryd valgte',clearAll:'Ryd hele kalenderen',print:'Udskriv',copy:'Kopiér',
+    clearSelected:'Ryd valgte',clearAll:'Ryd viste måned',print:'Udskriv',copy:'Kopiér',
     mon:'Man',tue:'Tir',wed:'Ons',thu:'Tor',fri:'Fre',sat:'Lør',sun:'Søn',
     selectHint:'Vælg kalenderdage, og anvend derefter en planmulighed eller ryd dem.',
     calendarHint:'Vælg en dag for at ændre den. Danske helligdage og mærkedage er markeret. Stribede dage er rester og indgår ikke på indkøbslisten.',
@@ -423,8 +423,8 @@ const translations={
     addMeal:'Tilføj måltid',import:'Importér',export:'Eksportér',
     selectedCountOne:'1 valgt',selectedCountMany:'{count} valgte',
     clearSelectedConfirmOne:'Ryd den valgte kalenderdag?',clearSelectedConfirmMany:'Ryd de {count} valgte kalenderdage?',
-    clearAllConfirm:'Ryd alle planlagte dage i kalenderen? Dette kan ikke fortrydes.',
-    clearedCountOne:'Ryddede 1 planlagt dag.',clearedCountMany:'Ryddede {count} planlagte dage.',alreadyEmpty:'Kalenderen er allerede tom.',
+    clearAllConfirm:'Ryd alle planlagte dage i den viste måned ({month})? Dette kan ikke fortrydes.',
+    clearedCountOne:'Ryddede 1 planlagt dag.',clearedCountMany:'Ryddede {count} planlagte dage.',alreadyEmpty:'Den viste måned er allerede tom.',
     updatedCountOne:'Opdaterede 1 valgt dag.',updatedCountMany:'Opdaterede {count} valgte dage.',mealRequired:'Et måltid skal have et navn.',
     pickMeal:'Vælg et måltid fra forslagene.',choosePlanOption:'Vælg en planmulighed.',
     chooseWeek:'Vælg en dato i ugen.',plannedCountOne:'Planlagde 1 dag.',plannedCountMany:'Planlagde {count} dage.',
@@ -443,7 +443,7 @@ const translations={
     importSkippedOne:'Sprang 1 måltid over, fordi det allerede findes.',importSkippedMany:'Sprang {count} måltider over, fordi de allerede findes.',
     languageSaveFailed:'Sprogvalget kunne ikke gemmes.',
     duplicateMeal:'Et måltid med dette navn findes allerede.',invalidDate:'Ugyldig dato.',
-    chooseClearMode:'Vælg enten alle planlagte dage eller bestemte dage, der skal ryddes.',
+    chooseClearMode:'Vælg den viste måned eller bestemte dage, der skal ryddes.',
     chooseClearRange:'Vælg mellem 1 og 62 kalenderdage, der skal ryddes.',
     invalidCalendarUpdate:'Ugyldig kalenderopdatering.',chooseUpdateRange:'Vælg mellem 1 og 62 kalenderdage, der skal opdateres.',
     unknownMeal:'Ukendt måltid.',invalidNote:'Ugyldig note.',noteRequired:'Skriv en note, eller vælg Intet.',
@@ -472,7 +472,7 @@ const translations={
     inviteEmailFailed:'Could not send the invitation email. Please try again.',memberNotFound:'Family member not found.',
     previousMonth:'Previous month',nextMonth:'Next month',previousWeek:'Previous week',nextWeek:'Next week',today:'Today',
     planMeals:'Plan meals',selectDays:'Select days',cancelSelection:'Cancel selection',applySelected:'Apply to selected',
-    clearSelected:'Clear selected',clearAll:'Clear all',print:'Print',copy:'Copy',
+    clearSelected:'Clear selected',clearAll:'Clear viewed month',print:'Print',copy:'Copy',
     mon:'Mon',tue:'Tue',wed:'Wed',thu:'Thu',fri:'Fri',sat:'Sat',sun:'Sun',
     selectHint:'Choose calendar days, then apply a plan option or clear them.',
     calendarHint:'Select a day to change it. Danish public holidays and seasonal dates are marked. Striped days are leftovers and add nothing to the shopping list.',
@@ -499,8 +499,8 @@ const translations={
     addMeal:'Add meal',import:'Import',export:'Export',
     selectedCountOne:'1 selected',selectedCountMany:'{count} selected',
     clearSelectedConfirmOne:'Clear the selected calendar day?',clearSelectedConfirmMany:'Clear the {count} selected calendar days?',
-    clearAllConfirm:'Clear every planned day from the calendar? This cannot be undone.',
-    clearedCountOne:'Cleared 1 planned day.',clearedCountMany:'Cleared {count} planned days.',alreadyEmpty:'The calendar was already empty.',
+    clearAllConfirm:'Clear every planned day in the viewed month ({month})? This cannot be undone.',
+    clearedCountOne:'Cleared 1 planned day.',clearedCountMany:'Cleared {count} planned days.',alreadyEmpty:'The viewed month was already empty.',
     updatedCountOne:'Updated 1 selected day.',updatedCountMany:'Updated {count} selected days.',mealRequired:'A meal needs a name.',
     pickMeal:'Pick a meal from the suggestions.',choosePlanOption:'Choose a plan option.',
     chooseWeek:'Choose a date in the week.',plannedCountOne:'Planned 1 day.',plannedCountMany:'Planned {count} days.',
@@ -519,7 +519,7 @@ const translations={
     importSkippedOne:'Skipped 1 meal that already exists.',importSkippedMany:'Skipped {count} meals that already exist.',
     languageSaveFailed:'Could not save the language preference.',
     duplicateMeal:'A meal with this name already exists.',invalidDate:'Invalid date.',
-    chooseClearMode:'Choose either all planned days or specific days to clear.',
+    chooseClearMode:'Choose the viewed month or specific days to clear.',
     chooseClearRange:'Choose between 1 and 62 calendar days to clear.',
     invalidCalendarUpdate:'Invalid calendar update.',chooseUpdateRange:'Choose between 1 and 62 calendar days to update.',
     unknownMeal:'Unknown meal.',invalidNote:'Invalid note.',noteRequired:'Enter a note, or choose Nothing.',
@@ -547,7 +547,7 @@ const apiErrorKeys={
   'A meal needs a name.':'mealRequired',
   'A meal with this name already exists.':'duplicateMeal',
   'Invalid date.':'invalidDate',
-  'Choose either all planned days or specific days to clear.':'chooseClearMode',
+  'Choose either the viewed month or specific days to clear.':'chooseClearMode',
   'Choose between 1 and 62 calendar days to clear.':'chooseClearRange',
   'Invalid calendar update.':'invalidCalendarUpdate',
   'Choose between 1 and 62 calendar days to update.':'chooseUpdateRange',
@@ -847,8 +847,10 @@ $('#clearSelected').onclick=guard(async()=>{
   toast(t(result.cleared===1?'clearedCountOne':'clearedCountMany',{count:result.cleared}));
 });
 $('#clearAll').onclick=guard(async()=>{
-  if(!confirm(t('clearAllConfirm')))return;
-  const result=await api('/plan/clear',{method:'POST',body:{all:true}});
+  const month=iso(cur).slice(0,7);
+  const monthLabel=cur.toLocaleDateString(locale(),{month:'long',year:'numeric'});
+  if(!confirm(t('clearAllConfirm',{month:monthLabel})))return;
+  const result=await api('/plan/clear',{method:'POST',body:{month}});
   selectMode=false;selectedDays.clear();updateSelectionControls();await renderCalendar();
   toast(result.cleared?t(result.cleared===1?'clearedCountOne':'clearedCountMany',{count:result.cleared}):t('alreadyEmpty'));
 });

@@ -506,15 +506,27 @@ def clear_plan():
     if not isinstance(body, dict):
         abort(400, "Invalid calendar update.")
     c = db()
-    if body.get("all") is True:
-        if "days" in body:
-            abort(400, "Choose either all planned days or specific days to clear.")
+    if "month" in body:
+        if "days" in body or "all" in body:
+            abort(400, "Choose either the viewed month or specific days to clear.")
+        month = body.get("month")
+        if not isinstance(month, str):
+            abort(400, "Invalid date.")
+        start = parse_day(f"{month}-01")
+        if start.strftime("%Y-%m") != month:
+            abort(400, "Invalid date.")
+        if start.year == 9999 and start.month == 12:
+            abort(400, "Invalid date.")
+        next_year = start.year + (1 if start.month == 12 else 0)
+        end = date(next_year, start.month % 12 + 1, 1)
         cleared = c.execute(
-            "DELETE FROM plan WHERE workspace_id=?",
-            (g.workspace_id,),
+            "DELETE FROM plan WHERE workspace_id=? AND day>=? AND day<?",
+            (g.workspace_id, start.isoformat(), end.isoformat()),
         ).rowcount
         c.commit()
         return jsonify(cleared=cleared)
+    if body.get("all") is True:
+        abort(400, "Choose either the viewed month or specific days to clear.")
 
     days = body.get("days")
     if not isinstance(days, list) or not days or len(days) > 62:

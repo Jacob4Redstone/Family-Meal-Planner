@@ -455,20 +455,38 @@ def provider_callback(provider):
     return _provider_callback(provider)
 
 
-def _send_verification(connection, user):
+def _send_verification(connection, user, invite=None):
     settings = get_smtp_settings(connection)
     if not settings:
         abort(503, "Email delivery is not configured.")
     token = _create_token(connection, "verify", user["id"], 60 * 24)
     connection.commit()
+    link = _mail_link("verify", token)
+    if invite:
+        link += "&invite=" + urllib.parse.quote(invite, safe="")
     send_email(
         settings,
         user["email"],
         "Verify your Meal Planner account",
         "Verify your email address using this link (valid for 24 hours):\n\n"
         "If you don't see this message in your inbox, check your spam or junk folder.\n\n"
-        + _mail_link("verify", token),
+        + link,
     )
+
+
+def _verification_invite(connection, email, raw_token):
+    if raw_token is None:
+        return None
+    if not isinstance(raw_token, str) or not 1 <= len(raw_token) <= 256:
+        abort(400, "Invalid family invitation.")
+    invite = connection.execute(
+        "SELECT 1 FROM family_invites WHERE token_hash=? AND LOWER(email)=? "
+        "AND accepted_at IS NULL AND expires_at > NOW()",
+        (token_digest(raw_token), email),
+    ).fetchone()
+    if not invite:
+        abort(400, "Invalid family invitation.")
+    return raw_token
 
 
 def _family_workspace(connection, user_id, workspace_id):
@@ -576,6 +594,7 @@ def register():
     connection = db()
     if len(email) > 254 or not EMAIL_RE.fullmatch(email):
         abort(400, "Enter a valid email address.")
+    invite = _verification_invite(connection, email, body.get("invite"))
     if (
         not current_app.config["TURNSTILE_SITE_KEY"]
         or not current_app.config["TURNSTILE_SECRET_KEY"]
@@ -609,7 +628,7 @@ def register():
         (workspace["id"], user["id"]),
     )
     try:
-        _send_verification(connection, user)
+        _send_verification(connection, user, invite)
     except (OSError, smtplib.SMTPException):
         current_app.logger.exception("Account verification email could not be sent.")
         connection.rollback()
@@ -622,6 +641,7 @@ def resend_verification():
     body = _body()
     email = str(body.get("email") or "").strip().lower()
     connection = db()
+    invite = _verification_invite(connection, email, body.get("invite"))
     rate_limit(connection, f"resend-ip:{request.remote_addr}", 6)
     rate_limit(connection, f"resend-email:{email}", 3)
     user = connection.execute(
@@ -630,7 +650,7 @@ def resend_verification():
     ).fetchone()
     if user and not user["email_verified"]:
         try:
-            _send_verification(connection, user)
+            _send_verification(connection, user, invite)
         except (OSError, smtplib.SMTPException):
             current_app.logger.exception("Verification resend email could not be sent.")
             abort(503, "Could not send verification email. Please try again.")

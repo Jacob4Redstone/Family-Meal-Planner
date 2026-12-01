@@ -167,7 +167,7 @@ $('#loginForm').onsubmit=async e=>{
 $('#registerForm').onsubmit=async e=>{
   e.preventDefault();status('');
   const captchaToken=captchaWidget===null?'':window.turnstile?.getResponse(captchaWidget);
-  try{await api('/auth/register',{email:$('#registerEmail').value,password:$('#registerPassword').value,captcha_token:captchaToken});status(t('registered'));$('#registerForm').reset();if(captchaWidget!==null)window.turnstile.reset(captchaWidget)}
+  try{await api('/auth/register',{email:$('#registerEmail').value,password:$('#registerPassword').value,captcha_token:captchaToken,invite:params.get('invite')});status(t('registered'));$('#registerForm').reset();if(captchaWidget!==null)window.turnstile.reset(captchaWidget)}
   catch(error){status(error.message,true);if(captchaWidget!==null)window.turnstile.reset(captchaWidget)}
 };
 $('#emailForm').onsubmit=async e=>{
@@ -182,13 +182,13 @@ $('#emailForm').onsubmit=async e=>{
       });
       show('loginForm');status(t('providerEmailSent'));return;
     }
-    await api(action==='reset'?'/auth/password-reset/request':'/auth/resend-verification',{email:$('#emailAddress').value});
+    await api(action==='reset'?'/auth/password-reset/request':'/auth/resend-verification',{email:$('#emailAddress').value,...(action==='resend'&&params.has('invite')?{invite:params.get('invite')}:{})});
     status(t('generic'));
   }catch(error){status(error.message,true)}
 };
 $('#verifyForm').onsubmit=async e=>{
   e.preventDefault();
-  try{await api('/auth/verify',{token:params.get('verify')});history.replaceState(null,'','/auth');show('loginForm');status(t('verified'))}
+  try{await api('/auth/verify',{token:params.get('verify')});history.replaceState(null,'',params.has('invite')?'/auth#invite='+encodeURIComponent(params.get('invite')):'/auth');show('loginForm');status(t('verified'))}
   catch(error){status(error.message,true)}
 };
 $('#providerVerifyForm').onsubmit=async e=>{

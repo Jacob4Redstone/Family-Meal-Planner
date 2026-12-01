@@ -634,7 +634,7 @@ function currentWorkspaceIsFamily(){
 }
 
 function updateSharedTab(){
-  const available=!!currentWorkspaceIsFamily();
+  const available=!!activeFamily();
   $('#sharedTab').hidden=!available;
   if(!available&&$('#v-shared').classList.contains('active'))showTab('meals');
 }
@@ -924,13 +924,15 @@ function renderMeals(){
     :`<p class="empty-note" style="padding:1rem">${esc(t(meals.length?'noMatches':'noMeals'))}</p>`;
 }
 async function renderSharedDishes(){
-  const dishes=await api('/shared-meals');
+  const family=activeFamily();
+  if(!family)return;
+  const dishes=await api('/shared-meals',{workspaceId:family.id});
   $('#sharedDishList').innerHTML=dishes.length?dishes.map(d=>`<div class="shared-row"><div class="details"><strong>${esc(d.name)}</strong><span>${esc(d.category)} · ${esc(t('sharedSource',{family:d.source_family}))}</span><span>${esc(d.ingredients.join(', '))}</span></div><button class="btn" data-shared-id="${d.id}"${d.imported?' disabled':''}>${esc(t(d.imported?'alreadyAdded':'addSharedDish'))}</button></div>`).join(''):`<p class="empty-note" style="padding:1rem">${esc(t('noSharedDishes'))}</p>`;
 }
 $('#sharedDishList').addEventListener('click',guard(async event=>{
   const button=event.target.closest('button[data-shared-id]');
   if(!button||button.disabled)return;
-  await api(`/shared-meals/${button.dataset.sharedId}/import`,{method:'POST',body:{}});
+  await api(`/shared-meals/${button.dataset.sharedId}/import`,{method:'POST',body:{},workspaceId:activeFamily()?.id});
   await loadMeals();
   await renderSharedDishes();
   toast(t('sharedDishAdded'));

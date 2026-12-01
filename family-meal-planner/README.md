@@ -7,7 +7,7 @@ Meals → automatic planning → leftovers → shared weekly shopping lists.
 - Danish and English interface, with the language preference saved in the browser.
 - Monthly and weekly planning, manual edits, bulk edits, leftovers, and shopping lists.
 - Danish public holidays and familiar dates, including Easter, Christmas, and New Year's Eve, are marked automatically in the calendar.
-- Email/password accounts with verified email, password reset, and Cloudflare Turnstile signup checks. Google and Microsoft sign-in are supported when configured.
+- Email/password accounts with verified email, password reset, and Cloudflare Turnstile signup checks. Google, Microsoft, and Apple sign-in are supported when configured.
 - Private personal planners and a shared family planner. A user can join one family; its members share meals, calendar, shopping list, and checked-off grocery items. Members can invite and remove other members; the family owner cannot be removed.
 - A user who does not already belong to a family can convert their private planner into a family planner. Its meals, calendar, and shopping-list checks stay with the workspace and become visible to family members; the owner receives a new empty private planner and can invite someone during conversion or later. The app asks for confirmation before sharing the existing planner data.
 - Family members can opt a dish into the shared-dishes catalogue. Another family can add it as an independent copy; later edits or unsharing by the source family do not change or remove that copy.
@@ -20,6 +20,7 @@ Provider credentials are optional. Set them in `/etc/mealplanner.env` (Proxmox) 
 
 - Google: `https://your-domain.example/api/auth/google/callback`
 - Microsoft: `https://your-domain.example/api/auth/microsoft/callback`
+- Apple: `https://your-domain.example/api/auth/apple/callback`
 
 #### Google setup
 
@@ -39,7 +40,15 @@ Provider credentials are optional. Set them in `/etc/mealplanner.env` (Proxmox) 
 5. Under **Certificates & secrets**, create a new client secret. Copy its **Value** (not the secret's ID) to `MICROSOFT_CLIENT_SECRET` immediately; Microsoft displays the value only once.
 6. No API permissions beyond basic OpenID Connect sign-in are needed. The app uses Microsoft's `common` authority so the same setup accepts both selected account types.
 
-After adding credentials, restart the app (for Docker, recreate the app container so it receives the environment changes). A provider button appears only when both of its variables are set. Google identities are linked to an existing account by matching email only when Google asserts that the email is verified. Microsoft does not provide a sufficiently trustworthy verified-email assertion for this purpose, so a Microsoft identity must complete the planner's email-verification step before it can be linked or used to create an account. Linking preserves the existing planner user and personal/family workspaces. Existing Apple and Facebook identity records are retained in the database, but those providers are no longer available for new sign-ins.
+#### Apple setup
+
+1. In [Apple Developer](https://developer.apple.com/account/), enable Sign in with Apple on a primary App ID.
+2. Create a **Services ID** for the website, enable Sign in with Apple for it, and associate it with the primary App ID.
+3. Configure the Services ID's website domain and return URL using the exact Apple callback URL above.
+4. Create a Sign in with Apple private key and download its `.p8` file. Set `APPLE_CLIENT_ID` to the Services ID identifier, `APPLE_TEAM_ID` to your team ID, `APPLE_KEY_ID` to the key ID, and `APPLE_PRIVATE_KEY` to the `.p8` contents. Store line breaks in the environment value as `\n`; never commit or share the private key.
+5. The app generates a short-lived client secret from the private key for each token exchange. Keep the key secure and rotate it if it may have been exposed.
+
+After adding credentials, restart the app (for Docker, recreate the app container so it receives the environment changes). A provider button appears only when all required settings for that provider are set. Google identities are linked to an existing account by matching email only when Google asserts that the email is verified. Microsoft does not provide a sufficiently trustworthy verified-email assertion for this purpose, so a Microsoft identity must complete the planner's email-verification step before it can be linked or used to create an account. Apple identities use Apple's verified email assertion, including private relay addresses. Linking preserves the existing planner user and personal/family workspaces. Apple support here is for account sign-in only; it does not sync iCloud calendars.
 
 ## Deployment and security
 

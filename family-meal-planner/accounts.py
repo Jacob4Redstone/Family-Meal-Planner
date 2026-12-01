@@ -4,6 +4,7 @@ import json
 import re
 import secrets
 import smtplib
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -12,7 +13,7 @@ import uuid
 from flask import Blueprint, abort, current_app, g, jsonify, redirect, request, session
 import jwt
 from jwt import PyJWKClient
-from jwt.exceptions import InvalidTokenError, PyJWKClientError
+from jwt.exceptions import InvalidTokenError, PyJWKClientError, PyJWTError
 
 from security import (
     CaptchaServiceError,
@@ -30,7 +31,7 @@ from security import (
 
 bp = Blueprint("accounts", __name__, url_prefix="/api")
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$")
-PROVIDERS = ("google", "microsoft")
+PROVIDERS = ("google", "microsoft", "apple")
 
 
 class ProviderAuthError(Exception):
@@ -104,6 +105,14 @@ def _provider_settings(provider):
             "client_secret": current_app.config["MICROSOFT_CLIENT_SECRET"],
         }
         return settings if all(settings.values()) else None
+    if provider == "apple":
+        settings = {
+            "client_id": current_app.config["APPLE_CLIENT_ID"],
+            "team_id": current_app.config["APPLE_TEAM_ID"],
+            "key_id": current_app.config["APPLE_KEY_ID"],
+            "private_key": current_app.config["APPLE_PRIVATE_KEY"],
+        }
+        return settings if all(settings.values()) else None
     return None
 
 
@@ -131,6 +140,27 @@ def _oauth_request(url, data=None):
     return result
 
 
+def _apple_client_secret(settings):
+    issued_at = int(time.time())
+    try:
+        return jwt.encode(
+            {
+                "iss": settings["team_id"],
+                "iat": issued_at,
+                "exp": issued_at + 300,
+                "aud": "https://appleid.apple.com",
+                "sub": settings["client_id"],
+            },
+            settings["private_key"].replace("\\n", "\n"),
+            algorithm="ES256",
+            headers={"kid": settings["key_id"]},
+        )
+    except (PyJWTError, TypeError, ValueError) as exc:
+        raise ProviderAuthError(
+            "Apple sign-in is not configured correctly."
+        ) from exc
+
+
 def _exchange_provider_code(provider, settings, code, verifier):
     callback = _provider_callback_url(provider)
     data = {
@@ -138,14 +168,21 @@ def _exchange_provider_code(provider, settings, code, verifier):
         "code": code,
         "redirect_uri": callback,
         "client_id": settings["client_id"],
-        "client_secret": settings["client_secret"],
-        "code_verifier": verifier,
     }
-    if provider == "google":
+    if provider == "apple":
+        data["client_secret"] = _apple_client_secret(settings)
+        token_data = _oauth_request("https://appleid.apple.com/auth/token", data)
+        issuer = "https://appleid.apple.com"
+        jwks_url = "https://appleid.apple.com/auth/keys"
+    elif provider == "google":
+        data["client_secret"] = settings["client_secret"]
+        data["code_verifier"] = verifier
         token_data = _oauth_request("https://oauth2.googleapis.com/token", data)
         issuer = "https://accounts.google.com"
         jwks_url = "https://www.googleapis.com/oauth2/v3/certs"
     elif provider == "microsoft":
+        data["client_secret"] = settings["client_secret"]
+        data["code_verifier"] = verifier
         token_data = _oauth_request(
             "https://login.microsoftonline.com/common/oauth2/v2.0/token",
             data,
@@ -430,12 +467,9 @@ def provider_start(provider):
         hashlib.sha256(verifier.encode("ascii")).digest()
     ).rstrip(b"=").decode("ascii")
     session["_oauth_nonce"] = nonce
-    session["_oauth_verifier"] = verifier
     params.update({
-        "scope": "openid email profile",
+        "scope": "openid email" if provider == "apple" else "openid email profile",
         "nonce": nonce,
-        "code_challenge": challenge,
-        "code_challenge_method": "S256",
     })
     if provider == "google":
         authorization_url = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -443,8 +477,17 @@ def provider_start(provider):
         authorization_url = (
             "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"
         )
+    elif provider == "apple":
+        authorization_url = "https://appleid.apple.com/auth/authorize"
+        params["response_mode"] = "query"
     else:
         return redirect("/auth#provider_error=unavailable")
+    if provider != "apple":
+        session["_oauth_verifier"] = verifier
+        params["code_challenge"] = challenge
+        params["code_challenge_method"] = "S256"
+    else:
+        session.pop("_oauth_verifier", None)
     return redirect(authorization_url + "?" + urllib.parse.urlencode(params))
 
 

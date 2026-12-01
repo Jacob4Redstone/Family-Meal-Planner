@@ -50,6 +50,7 @@
   <div id="providerButtons" class="provider-buttons" hidden>
     <a id="googleSignIn" href="/api/auth/google/start" data-i18n="googleSignIn" hidden>Continue with Google</a>
     <a id="microsoftSignIn" href="/api/auth/microsoft/start" data-i18n="microsoftSignIn" hidden>Continue with Microsoft</a>
+    <a id="appleSignIn" href="/api/auth/apple/start" data-i18n="appleSignIn" hidden>Continue with Apple</a>
   </div>
   <form id="loginForm">
     <label for="loginEmail" data-i18n="email">Email</label>
@@ -67,7 +68,8 @@
     <input id="registerPassword" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required>
     <p class="hint" data-i18n="passwordHint">Use at least 12 characters. Verify your email before signing in.</p>
     <div id="captcha"></div>
-    <button id="registerSubmit" type="submit" data-i18n="create">Create account</button>
+    <p id="signupUnavailable" class="hint" hidden data-i18n="signupUnavailable"></p>
+    <button id="registerSubmit" type="submit" disabled data-i18n="create">Create account</button>
   </form>
   <form id="emailForm" hidden>
     <p id="providerEmailPrompt" class="hint" data-i18n="providerEmailPrompt" hidden></p>
@@ -90,6 +92,7 @@
     <button type="submit" data-i18n="reset">Reset password</button>
   </form>
   <p id="status" class="status" role="status" aria-live="polite"></p>
+  <button class="secondary" id="continueWithoutInvite" type="button" hidden data-i18n="continueWithoutInvite">Continue without joining the family</button>
   <footer class="policy-links"><a href="/privacy" data-i18n="privacyLink">Privacy</a> · <a href="/data-deletion" data-i18n="deletionLink">Data deletion</a></footer>
 </main>
 <script>
@@ -97,8 +100,8 @@ const $=s=>document.querySelector(s),params=new URLSearchParams(location.hash.sl
 let saved='da';try{saved=localStorage.getItem('mealplanner-language')||'da'}catch{}
 $('#language').value=saved==='da'?'da':'en';
 const words={
-  en:{title:'Family Meal Planner',login:'Sign in',register:'Create account',email:'Email',password:'Password',signIn:'Sign in',forgot:'Forgot password?',resend:'Resend verification email',create:'Create account',passwordHint:'Use at least 12 characters. Verify your email before signing in.',back:'Back to sign in',verifyPrompt:'Confirm your email address to activate the account.',verify:'Verify email',newPassword:'New password',reset:'Reset password',emailReset:'Send password reset link',emailResend:'Send verification email',generic:'If the account can receive this email, instructions have been sent.',registered:'Check your inbox for the verification link. If it is not there, check your spam or junk folder.',verified:'Email verified. You can now sign in.',resetDone:'Password changed. Please sign in again.',signupOff:'Registration is not configured yet. Ask the administrator.',captcha:'Complete the CAPTCHA first.',familyJoined:'Family invitation accepted.',googleSignIn:'Continue with Google',microsoftSignIn:'Continue with Microsoft',providerEmailPrompt:'Enter an email address so we can verify it and finish signing in.',providerVerifyPrompt:'Verify your email address to finish signing in.',providerEmailSubmit:'Send verification email',providerEmailSent:'Check your inbox for the verification link. If it is not there, check your spam or junk folder.',providerPending:'Check your inbox for the verification link. If it is not there, check your spam or junk folder.',providerUnavailable:'This sign-in option is not configured yet.',providerSigninError:'Sign-in could not be verified. Please try again.',providerVerifyError:'Verify your email address before continuing.',privacyLink:'Privacy',deletionLink:'Data deletion'},
-  da:{title:'Familiens madplan',login:'Log ind',register:'Opret konto',email:'E-mail',password:'Adgangskode',signIn:'Log ind',forgot:'Glemt adgangskode?',resend:'Send bekræftelsesmail igen',create:'Opret konto',passwordHint:'Brug mindst 12 tegn. Bekræft din e-mail før login.',back:'Tilbage til login',verifyPrompt:'Bekræft din e-mailadresse for at aktivere kontoen.',verify:'Bekræft e-mail',newPassword:'Ny adgangskode',reset:'Nulstil adgangskode',emailReset:'Send link til nulstilling',emailResend:'Send bekræftelsesmail',generic:'Hvis kontoen kan modtage e-mail, er instruktionerne sendt.',registered:'Tjek din indbakke efter bekræftelseslinket. Hvis det mangler, så tjek spam eller uønsket post.',verified:'E-mail bekræftet. Du kan nu logge ind.',resetDone:'Adgangskoden er ændret. Log ind igen.',signupOff:'Registrering er ikke konfigureret endnu. Kontakt administratoren.',captcha:'Gennemfør CAPTCHA først.',familyJoined:'Familieinvitation accepteret.',googleSignIn:'Fortsæt med Google',microsoftSignIn:'Fortsæt med Microsoft',providerEmailPrompt:'Indtast en e-mailadresse, så vi kan bekræfte den og afslutte login.',providerVerifyPrompt:'Bekræft din e-mailadresse for at afslutte login.',providerEmailSubmit:'Send bekræftelsesmail',providerEmailSent:'Tjek din indbakke efter bekræftelseslinket. Hvis det mangler, så tjek spam eller uønsket post.',providerPending:'Tjek din indbakke efter bekræftelseslinket. Hvis det mangler, så tjek spam eller uønsket post.',providerUnavailable:'Denne loginmulighed er ikke konfigureret endnu.',providerSigninError:'Login kunne ikke bekræftes. Prøv igen.',providerVerifyError:'Bekræft din e-mailadresse for at fortsætte.',privacyLink:'Privatliv',deletionLink:'Sletning af data'}
+  en:{title:'Family Meal Planner',login:'Sign in',register:'Create account',email:'Email',password:'Password',signIn:'Sign in',forgot:'Forgot password?',resend:'Resend verification email',create:'Create account',passwordHint:'Use at least 12 characters. Verify your email before signing in.',back:'Back to sign in',verifyPrompt:'Confirm your email address to activate the account.',verify:'Verify email',newPassword:'New password',reset:'Reset password',emailReset:'Send password reset link',emailResend:'Send verification email',generic:'If the account can receive this email, instructions have been sent.',registered:'Check your inbox for the verification link. If it is not there, check your spam or junk folder.',verified:'Email verified. You can now sign in.',resetDone:'Password changed. Please sign in again.',signupOff:'Registration is not configured yet. Ask the administrator.',signupUnavailable:'Manual sign-up is disabled until the administrator configures CAPTCHA and email delivery.',captchaLoading:'Loading CAPTCHA…',captchaLoadFailed:'CAPTCHA could not be loaded. Check your connection and reload.',continueWithoutInvite:'Continue without joining the family',captcha:'Complete the CAPTCHA first.',familyJoined:'Family invitation accepted.',googleSignIn:'Continue with Google',microsoftSignIn:'Continue with Microsoft',appleSignIn:'Continue with Apple',providerEmailPrompt:'Enter an email address so we can verify it and finish signing in.',providerVerifyPrompt:'Verify your email address to finish signing in.',providerEmailSubmit:'Send verification email',providerEmailSent:'Check your inbox for the verification link. If it is not there, check your spam or junk folder.',providerPending:'Check your inbox for the verification link. If it is not there, check your spam or junk folder.',providerUnavailable:'This sign-in option is not configured yet.',providerSigninError:'Sign-in could not be verified. Please try again.',providerVerifyError:'Verify your email address before continuing.',privacyLink:'Privacy',deletionLink:'Data deletion'},
+  da:{title:'Familiens madplan',login:'Log ind',register:'Opret konto',email:'E-mail',password:'Adgangskode',signIn:'Log ind',forgot:'Glemt adgangskode?',resend:'Send bekræftelsesmail igen',create:'Opret konto',passwordHint:'Brug mindst 12 tegn. Bekræft din e-mail før login.',back:'Tilbage til login',verifyPrompt:'Bekræft din e-mailadresse for at aktivere kontoen.',verify:'Bekræft e-mail',newPassword:'Ny adgangskode',reset:'Nulstil adgangskode',emailReset:'Send link til nulstilling',emailResend:'Send bekræftelsesmail',generic:'Hvis kontoen kan modtage e-mail, er instruktionerne sendt.',registered:'Tjek din indbakke efter bekræftelseslinket. Hvis det mangler, så tjek spam eller uønsket post.',verified:'E-mail bekræftet. Du kan nu logge ind.',resetDone:'Adgangskoden er ændret. Log ind igen.',signupOff:'Registrering er ikke konfigureret endnu. Kontakt administratoren.',signupUnavailable:'Manuel oprettelse er deaktiveret, indtil CAPTCHA og e-mail er konfigureret af administratoren.',captchaLoading:'Indlæser CAPTCHA…',captchaLoadFailed:'CAPTCHA kunne ikke indlæses. Kontrollér forbindelsen, og genindlæs siden.',continueWithoutInvite:'Fortsæt uden at acceptere familieinvitationen',captcha:'Gennemfør CAPTCHA først.',familyJoined:'Familieinvitation accepteret.',googleSignIn:'Fortsæt med Google',microsoftSignIn:'Fortsæt med Microsoft',appleSignIn:'Fortsæt med Apple',providerEmailPrompt:'Indtast en e-mailadresse, så vi kan bekræfte den og afslutte login.',providerVerifyPrompt:'Bekræft din e-mailadresse for at afslutte login.',providerEmailSubmit:'Send bekræftelsesmail',providerEmailSent:'Tjek din indbakke efter bekræftelseslinket. Hvis det mangler, så tjek spam eller uønsket post.',providerPending:'Tjek din indbakke efter bekræftelseslinket. Hvis det mangler, så tjek spam eller uønsket post.',providerUnavailable:'Denne loginmulighed er ikke konfigureret endnu.',providerSigninError:'Login kunne ikke bekræftes. Prøv igen.',providerVerifyError:'Bekræft din e-mailadresse for at fortsætte.',privacyLink:'Privatliv',deletionLink:'Sletning af data'}
 };
 const apiErrors={
   da:{
@@ -126,6 +129,7 @@ const apiErrors={
   }
 };
 const t=k=>words[$('#language').value][k]||words.en[k]||k;
+function signupMessage(key){$('#signupUnavailable').dataset.i18n=key;$('#signupUnavailable').textContent=t(key);$('#signupUnavailable').hidden=false}
 function setLanguage(){document.documentElement.lang=$('#language').value;document.title=t('title');document.querySelectorAll('[data-i18n]').forEach(e=>e.textContent=t(e.dataset.i18n));try{localStorage.setItem('mealplanner-language',$('#language').value)}catch{}}
 $('#language').onchange=setLanguage;setLanguage();
 let csrf='',captchaWidget=null,signupEnabled=false;
@@ -136,7 +140,7 @@ async function api(path,body){
   if(!response.ok)throw new Error(apiErrors[$('#language').value]?.[data.error]||data.error||t('signupOff'));
   return data;
 }
-function status(text,isError=false){$('#status').textContent=text;$('#status').style.color=isError?'#a33':'#13745c'}
+function status(text,isError=false){$('#status').textContent=text;$('#status').style.color=isError?'#a33':'#13745c';$('#continueWithoutInvite').hidden=true}
 function show(form){
   ['loginForm','registerForm','emailForm','verifyForm','providerVerifyForm','resetForm'].forEach(id=>$('#'+id).hidden=id!==form);
   $('.switch').hidden=['emailForm','verifyForm','providerVerifyForm','resetForm'].includes(form);
@@ -152,8 +156,9 @@ function acceptInviteAndGo(){
   api('/families/invites/accept',{token:invite}).then(result=>{
     try{localStorage.setItem('mealplanner-workspace',String(result.workspace_id))}catch{}
     location.replace('/');
-  }).catch(e=>status(e.message,true));
+  }).catch(e=>{status(e.message,true);$('#continueWithoutInvite').hidden=false});
 }
+$('#continueWithoutInvite').onclick=()=>{history.replaceState(null,'','/auth');location.replace('/')};
 $('#loginMode').onclick=()=>show('loginForm');
 $('#registerMode').onclick=()=>show('registerForm');
 $('#forgotMode').onclick=()=>{$('#emailSubmit').textContent=t('emailReset');$('#emailSubmit').dataset.action='reset';show('emailForm')};
@@ -214,12 +219,25 @@ $('#resetForm').onsubmit=async e=>{
     await csrfToken();
     const config=await (await fetch('/api/auth/config')).json();
     signupEnabled=config.signup_enabled;
-    $('#registerSubmit').disabled=!signupEnabled;
-    if(!signupEnabled)$('#registerSubmit').title=t('signupOff');
-    if(config.turnstile_site_key){
+    $('#registerSubmit').disabled=true;
+    if(!signupEnabled){
+      signupMessage('signupUnavailable');
+    }else if(config.turnstile_site_key){
+      signupMessage('captchaLoading');
       const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;script.defer=true;
-      script.onload=()=>{captchaWidget=window.turnstile.render('#captcha',{sitekey:config.turnstile_site_key,theme:'auto',action:'signup'})};
+      script.onload=()=>{
+        if(!window.turnstile){
+          signupMessage('captchaLoadFailed');
+          return;
+        }
+        captchaWidget=window.turnstile.render('#captcha',{sitekey:config.turnstile_site_key,theme:'auto',action:'signup'});
+        $('#signupUnavailable').hidden=true;
+        $('#registerSubmit').disabled=false;
+      };
+      script.onerror=()=>signupMessage('captchaLoadFailed');
       document.head.appendChild(script);
+    }else{
+      signupMessage('captchaLoadFailed');
     }
     const providerConfig=await (await fetch('/api/auth/providers')).json();
     for(const provider of providerConfig.providers||[]){

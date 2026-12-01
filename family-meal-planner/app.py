@@ -35,6 +35,10 @@ app.config.update(
     GOOGLE_CLIENT_SECRET=os.environ.get("GOOGLE_CLIENT_SECRET", ""),
     MICROSOFT_CLIENT_ID=os.environ.get("MICROSOFT_CLIENT_ID", ""),
     MICROSOFT_CLIENT_SECRET=os.environ.get("MICROSOFT_CLIENT_SECRET", ""),
+    APPLE_CLIENT_ID=os.environ.get("APPLE_CLIENT_ID", ""),
+    APPLE_TEAM_ID=os.environ.get("APPLE_TEAM_ID", ""),
+    APPLE_KEY_ID=os.environ.get("APPLE_KEY_ID", ""),
+    APPLE_PRIVATE_KEY=os.environ.get("APPLE_PRIVATE_KEY", ""),
     PUBLIC_BASE_URL=os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
     or "https://" + os.environ.get("APP_HOST", "localhost"),
     DUMMY_PASSWORD_HASH=PasswordHasher().hash(secrets.token_urlsafe(24)),

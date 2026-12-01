@@ -33,13 +33,16 @@ SCHEMA = (
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_activity_at TIMESTAMPTZ",
     """
     CREATE TABLE IF NOT EXISTS provider_identities (
-        provider TEXT NOT NULL CHECK (provider IN ('google', 'microsoft')),
+        provider TEXT NOT NULL CHECK (
+            provider IN ('google', 'microsoft', 'apple')
+        ),
         subject TEXT NOT NULL,
         user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         PRIMARY KEY (provider, subject)
     )
     """,
+    "DELETE FROM provider_identities WHERE provider='facebook'",
     """
     DO $$
     BEGIN
@@ -47,13 +50,14 @@ SCHEMA = (
             SELECT 1 FROM pg_constraint
             WHERE conrelid='provider_identities'::regclass
               AND conname='provider_identities_provider_check'
-              AND position('microsoft' IN pg_get_constraintdef(oid)) > 0
+              AND position('apple' IN pg_get_constraintdef(oid)) > 0
+              AND position('facebook' IN pg_get_constraintdef(oid)) = 0
         ) THEN
             ALTER TABLE provider_identities
                 DROP CONSTRAINT IF EXISTS provider_identities_provider_check;
             ALTER TABLE provider_identities
                 ADD CONSTRAINT provider_identities_provider_check
-                CHECK (provider IN ('google', 'microsoft', 'apple', 'facebook'));
+                CHECK (provider IN ('google', 'microsoft', 'apple'));
         END IF;
     END;
     $$
@@ -65,7 +69,9 @@ SCHEMA = (
     """
     CREATE TABLE IF NOT EXISTS pending_provider_logins (
         token_hash TEXT PRIMARY KEY,
-        provider TEXT NOT NULL CHECK (provider IN ('google', 'microsoft')),
+        provider TEXT NOT NULL CHECK (
+            provider IN ('google', 'microsoft', 'apple')
+        ),
         subject TEXT NOT NULL,
         email TEXT,
         email_token_hash TEXT UNIQUE,
@@ -73,6 +79,7 @@ SCHEMA = (
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
     """,
+    "DELETE FROM pending_provider_logins WHERE provider='facebook'",
     """
     DO $$
     BEGIN
@@ -80,13 +87,14 @@ SCHEMA = (
             SELECT 1 FROM pg_constraint
             WHERE conrelid='pending_provider_logins'::regclass
               AND conname='pending_provider_logins_provider_check'
-              AND position('microsoft' IN pg_get_constraintdef(oid)) > 0
+              AND position('apple' IN pg_get_constraintdef(oid)) > 0
+              AND position('facebook' IN pg_get_constraintdef(oid)) = 0
         ) THEN
             ALTER TABLE pending_provider_logins
                 DROP CONSTRAINT IF EXISTS pending_provider_logins_provider_check;
             ALTER TABLE pending_provider_logins
                 ADD CONSTRAINT pending_provider_logins_provider_check
-                CHECK (provider IN ('google', 'microsoft', 'apple', 'facebook'));
+                CHECK (provider IN ('google', 'microsoft', 'apple'));
         END IF;
     END;
     $$

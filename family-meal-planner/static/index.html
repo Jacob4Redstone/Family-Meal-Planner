@@ -349,6 +349,15 @@ input:hover,select:hover,textarea:hover{border-color:var(--muted)}
     <input id="familyName" maxlength="80">
     <button class="btn primary" id="createFamily" data-i18n="createFamily">Opret familie</button>
   </div>
+  <div id="convertFamilyPanel">
+    <h3 data-i18n="convertPrivateTitle">Konvertér privat plan til familieplan</h3>
+    <p class="hint" data-i18n="convertPrivateHint">Dine nuværende måltider, kalender og indkøbsliste bliver synlige for familiemedlemmer. Du får en ny, tom privat plan.</p>
+    <label class="f" for="convertFamilyName" data-i18n="familyName">Familienavn</label>
+    <input id="convertFamilyName" maxlength="80">
+    <label class="f" for="convertInviteEmail" data-i18n="inviteEmail">Invitér med e-mail (valgfrit)</label>
+    <div class="toolbar"><input id="convertInviteEmail" type="email" maxlength="254" style="flex:1;min-width:10rem;width:auto" placeholder="name@example.com"><button class="btn primary" id="convertFamily" data-i18n="convertPrivateAction">Konvertér privat plan</button></div>
+    <p class="hint" data-i18n="convertInviteHint">E-mailadressen er valgfri; du kan invitere senere.</p>
+  </div>
   <div id="familyPanel" hidden>
     <p class="hint" data-i18n="inviteNowLater">Du kan invitere familiemedlemmer nu eller senere.</p>
     <label class="f" for="inviteEmail" data-i18n="inviteEmail">Invitér med e-mail</label>
@@ -373,11 +382,14 @@ const translations={
     alreadyAdded:'Allerede tilføjet',noSharedDishes:'Ingen andre familier har delt retter endnu.',
     sharedSource:'Fra {family}',sharedDishAdded:'Retten blev kopieret til dine måltider.',
     workspace:'Plan',family:'Familie',admin:'Admin',logout:'Log ud',familySettingsTitle:'Familieindstillinger',
-    familyOnboardingTitle:'Vil du oprette en familie?',familyOnboardingPrompt:'Det er valgfrit at oprette en familie. Opret den nu, eller vælg Senere. Når familien er oprettet, kan du invitere andre nu eller senere.',
+    familyOnboardingTitle:'Vil du oprette en familie?',familyOnboardingPrompt:'Det er valgfrit at oprette en familie. Opret en tom familie, konvertér din private plan, eller vælg Senere.',
     inviteNowLater:'Du kan invitere familiemedlemmer nu eller senere.',doLater:'Senere',inviteLater:'Invitér senere',
     familyName:'Familienavn',createFamily:'Opret familie',inviteEmail:'Invitér med e-mail',sendInvite:'Send invitation',
+    convertPrivateTitle:'Konvertér privat plan til familieplan',convertPrivateHint:'Dine nuværende måltider, kalender og indkøbsliste bliver synlige for familiemedlemmer. Du får en ny, tom privat plan.',
+    convertPrivateAction:'Konvertér privat plan',convertInviteHint:'E-mailadressen er valgfri; du kan invitere senere.',convertPrivateConfirm:'Måltider, kalender og indkøbsliste bliver synlige for familien. Din nuværende private plan bliver til familieplanen, og du får en ny, tom privat plan. Fortsæt?',
+    privateWorkspaceName:'Privat',familyConverted:'Din private plan er nu en familieplan.',privatePlannerUnavailable:'Der kræves en privat plan, som kan konverteres.',
     members:'Medlemmer',familyCreated:'Familien er oprettet.',inviteSent:'Invitationen er sendt.',memberRemoved:'Medlemmet er fjernet.',
-    familyNameRequired:'Skriv et familienavn.',familyCreateHint:'Opret en familie, eller bed om en invitation.',
+    familyNameRequired:'Skriv et familienavn.',familyCreateHint:'Opret en tom familie, konvertér din private plan, eller bed om en invitation.',
     removeMemberConfirm:'Fjerne dette familiemedlem?',workspaceSaveFailed:'Kunne ikke gemme den valgte plan.',
     validEmail:'Indtast en gyldig e-mailadresse.',notFamilyMember:'Du er ikke medlem af denne familie.',
     alreadyInFamily:'Denne konto er allerede medlem af en familie.',emailNotConfigured:'E-mail er ikke konfigureret.',
@@ -446,11 +458,14 @@ const translations={
     alreadyAdded:'Already added',noSharedDishes:'No other families have shared dishes yet.',
     sharedSource:'From {family}',sharedDishAdded:'The dish was copied into your meals.',
     workspace:'Planner',family:'Family',admin:'Admin',logout:'Sign out',familySettingsTitle:'Family settings',
-    familyOnboardingTitle:'Would you like to create a family?',familyOnboardingPrompt:'Creating a family is optional. Create one now or choose Later. Once it is created, you can invite people now or later.',
+    familyOnboardingTitle:'Would you like to create a family?',familyOnboardingPrompt:'Creating a family is optional. Create an empty family, convert your private planner, or choose Later.',
     inviteNowLater:'You can invite family members now or later.',doLater:'Later',inviteLater:'Invite later',
     familyName:'Family name',createFamily:'Create family',inviteEmail:'Invite by email',sendInvite:'Send invitation',
+    convertPrivateTitle:'Convert private planner to a family',convertPrivateHint:'Your current meals, calendar, and shopping list will become visible to family members. You will get a new, empty private planner.',
+    convertPrivateAction:'Convert private planner',convertInviteHint:'Email is optional; you can invite someone later.',convertPrivateConfirm:'Your meals, calendar, and shopping list will become visible to the family. This private planner will become the family planner, and you will get a new, empty private planner. Continue?',
+    privateWorkspaceName:'Personal',familyConverted:'Your private planner is now a family planner.',privatePlannerUnavailable:'A private planner is required for conversion.',
     members:'Members',familyCreated:'Family created.',inviteSent:'Invitation sent.',memberRemoved:'Member removed.',
-    familyNameRequired:'Enter a family name.',familyCreateHint:'Create a family or ask to be invited.',
+    familyNameRequired:'Enter a family name.',familyCreateHint:'Create an empty family, convert your private planner, or ask to be invited.',
     removeMemberConfirm:'Remove this family member?',workspaceSaveFailed:'Could not save the selected planner.',
     validEmail:'Enter a valid email address.',notFamilyMember:'You are not a member of this family.',
     alreadyInFamily:'This account already belongs to a family.',emailNotConfigured:'Email delivery is not configured.',
@@ -522,6 +537,7 @@ const apiErrorKeys={
   'Enter a valid email address.':'validEmail',
   'You are not a member of this family.':'notFamilyMember',
   'This account already belongs to a family.':'alreadyInFamily',
+  'A private planner is required for conversion.':'privatePlannerUnavailable',
   'Email delivery is not configured.':'emailNotConfigured',
   'Could not send the invitation email. Please try again.':'inviteEmailFailed',
   'Family member not found.':'memberNotFound',
@@ -641,10 +657,13 @@ function updateSharedTab(){
 
 async function refreshFamily(){
   const family=activeFamily();
+  const personal=profile?.workspaces.find(w=>w.kind==='personal');
   $('#familyIntro').hidden=!!family;
   $('#createFamilyPanel').hidden=!!family;
+  $('#convertFamilyPanel').hidden=!!family||!personal;
   $('#familyPanel').hidden=!family;
   $('#familyStatus').textContent=family?family.name:t('familyCreateHint');
+  if(personal&&!$('#convertFamilyName').value)$('#convertFamilyName').value=personal.name||'';
   $('#familyDialogTitle').textContent=t(familyOnboarding?'familyOnboardingTitle':'familySettingsTitle');
   $('#familyClose').textContent=t(family?'inviteLater':familyOnboarding?'doLater':'cancel');
   $('#familyMembers').replaceChildren();
@@ -766,6 +785,36 @@ $('#createFamily').onclick=guard(async()=>{
   const exportLink=$('a[href^="/api/meals/export"]');
   if(exportLink)exportLink.href='/api/meals/export?workspace_id='+encodeURIComponent(workspaceId);
   await loadMeals();await renderCalendar();
+});
+$('#convertFamily').onclick=guard(async()=>{
+  const name=$('#convertFamilyName').value.trim();
+  const email=$('#convertInviteEmail').value.trim();
+  if(!name)throw new Error(t('familyNameRequired'));
+  if(!confirm(t('convertPrivateConfirm')))return;
+  const converted=await api('/families/convert',{
+    method:'POST',
+    body:{name,private_name:t('privateWorkspaceName')}
+  });
+  familyOnboarding=false;
+  await loadProfile();
+  workspaceId=String(converted.workspace_id);
+  $('#workspaceSelect').value=workspaceId;
+  try{localStorage.setItem('mealplanner-workspace',workspaceId)}catch{}
+  updateSharedTab();
+  selectedDays.clear();updateSelectionControls();
+  await refreshFamily();
+  await loadMeals();
+  const active=$$('.view.active')[0];
+  if(active.id==='v-calendar')await renderCalendar();
+  else if(active.id==='v-shopping')await renderShopping();
+  else if(active.id==='v-meals')renderMeals();
+  else await renderSharedDishes();
+  $('#dlgFamily').close();
+  toast(t('familyConverted'));
+  if(email){
+    await api('/families/invites',{method:'POST',body:{email},workspaceId});
+    await refreshFamily();toast(t('inviteSent'));
+  }
 });
 $('#familyClose').onclick=guard(async()=>{
   if(!activeFamily()&&!profile.user.family_setup_completed){

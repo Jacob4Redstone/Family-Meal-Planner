@@ -148,6 +148,7 @@ def authenticate_api_request():
         "/api/auth/logout",
         "/api/auth/me",
         "/api/families",
+        "/api/families/convert",
         "/api/family-setup/complete",
         "/api/families/invites/accept",
         "/api/admin/users",

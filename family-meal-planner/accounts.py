@@ -834,6 +834,64 @@ def create_family():
     return jsonify(workspace_id=workspace["id"], family_id=family["id"]), 201
 
 
+@bp.post("/families/convert")
+def convert_personal_planner():
+    body = _body()
+    name = str(body.get("name") or "").strip()[:80]
+    private_name = str(body.get("private_name") or "Personal").strip()[:80]
+    if not private_name:
+        private_name = "Personal"
+    if not name:
+        abort(400, "Enter a family name.")
+
+    connection = db()
+    user = connection.execute(
+        "SELECT id, email, personal_workspace_id FROM users WHERE id=? FOR UPDATE",
+        (g.user["id"],),
+    ).fetchone()
+    if connection.execute(
+        "SELECT 1 FROM family_memberships WHERE user_id=?",
+        (g.user["id"],),
+    ).fetchone():
+        abort(409, "You already belong to a family.")
+    if not user or not user["personal_workspace_id"]:
+        abort(409, "A private planner is required for conversion.")
+    private_workspace = connection.execute(
+        "SELECT id FROM workspaces WHERE id=? AND kind='personal' FOR UPDATE",
+        (user["personal_workspace_id"],),
+    ).fetchone()
+    if not private_workspace:
+        abort(409, "A private planner is required for conversion.")
+
+    new_private = connection.execute(
+        "INSERT INTO workspaces (kind, name) VALUES ('personal', ?) RETURNING id",
+        (private_name,),
+    ).fetchone()
+    connection.execute(
+        "UPDATE users SET personal_workspace_id=?, family_setup_completed=TRUE WHERE id=?",
+        (new_private["id"], user["id"]),
+    )
+    connection.execute(
+        "UPDATE workspaces SET kind='family', name=? WHERE id=?",
+        (name, private_workspace["id"]),
+    )
+    family = connection.execute(
+        "INSERT INTO families (workspace_id, created_by) VALUES (?, ?) RETURNING id",
+        (private_workspace["id"], user["id"]),
+    ).fetchone()
+    connection.execute(
+        "INSERT INTO family_memberships (user_id, family_id, role) "
+        "VALUES (?, ?, 'owner')",
+        (user["id"], family["id"]),
+    )
+    connection.commit()
+    return jsonify(
+        workspace_id=private_workspace["id"],
+        family_id=family["id"],
+        personal_workspace_id=new_private["id"],
+    ), 201
+
+
 @bp.post("/family-setup/complete")
 def complete_family_setup():
     connection = db()
